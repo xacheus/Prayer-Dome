@@ -187,6 +187,22 @@
         "destination": "/finance.html"
       },
       {
+        "source": "/pastor-portal",
+        "destination": "/pastor-portal.html"
+      },
+      {
+        "source": "/pastor",
+        "destination": "/pastor-portal.html"
+      },
+      {
+        "source": "/pastors",
+        "destination": "/team.html"
+      },
+      {
+        "source": "/pastors/**",
+        "destination": "/team.html"
+      },
+      {
         "source": "/sermons",
         "destination": "/sermons.html"
       },

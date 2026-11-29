@@ -245,6 +245,7 @@
   var roles = (function () {
     var ADMIN_KEY = 'pd_admin_session';
     var FINANCE_KEY = 'pd_finance_session';
+    var PASTOR_KEY = 'pd_pastor_session';
     var TTL = 7 * 24 * 60 * 60 * 1000; // same window the console and portal keep
     var LEADERSHIP = { admin: true, finance: true };
 
@@ -255,6 +256,36 @@
       var age = Date.now() - Number(session.timestamp || 0);
       if (!isFinite(age) || age > TTL) return null;
       return session;
+    }
+    function readPastorSession(user) {
+      var session = lsGet(PASTOR_KEY, null);
+      if (!session || !session.uid || session.status !== 'active') return null;
+      if (user && session.uid !== user.uid) return null;
+      var age = Date.now() - Number(session.timestamp || 0);
+      if (!isFinite(age) || age > TTL) return null;
+      return session;
+    }
+    function rememberedPastor(user) {
+      if (!user) return null;
+      return readPastorSession(user);
+    }
+    function rememberPastor(user, account) {
+      if (!user || !account || account.status !== 'active') return;
+      try {
+        localStorage.setItem(PASTOR_KEY, JSON.stringify({
+          uid: user.uid,
+          status: 'active',
+          role: account.role || 'pastor',
+          displayName: account.displayName || user.displayName || '',
+          churchLocationId: account.churchLocationId || '',
+          churchLocationName: account.churchLocationName || '',
+          country: account.country || '',
+          timestamp: Date.now()
+        }));
+      } catch (e) {}
+    }
+    function forgetPastor() {
+      try { localStorage.removeItem(PASTOR_KEY); } catch (e) {}
     }
     /* What this device already proved, without asking Firestore. A
        signed-out visitor has no role on this device, so nothing is kept. */
@@ -280,6 +311,7 @@
     function forget() {
       try { localStorage.removeItem(ADMIN_KEY); } catch (e) {}
       try { localStorage.removeItem(FINANCE_KEY); } catch (e) {}
+      forgetPastor();
     }
     function roleFromSnap(snap) {
       var role = snap && snap.exists() ? (snap.data() || {}).role : '';
@@ -369,13 +401,140 @@
         }, function () { /* offline — the focus re-check covers it */ });
       } catch (e) { return null; }
     }
+    function syncPastorNav(isActive) {
+      try {
+        var bar = document.getElementById('mainNavBar');
+        var existingTab = document.getElementById('btn-pastor-portal');
+        if (bar) {
+          if (isActive) {
+            if (!existingTab) {
+              var link = document.createElement('a');
+              link.id = 'btn-pastor-portal';
+              link.className = 'nav-link pd-pastor-nav-tab';
+              link.href = 'pastor-portal.html';
+              link.innerHTML = '<i class="pd-i pd-i-shield-check" aria-hidden="true"></i> Pastor Portal';
+              var adminBtn = document.getElementById('btn-admin');
+              if (adminBtn && adminBtn.parentNode === bar) {
+                bar.insertBefore(link, adminBtn);
+              } else {
+                bar.appendChild(link);
+              }
+            } else {
+              existingTab.style.display = '';
+            }
+          } else if (existingTab) {
+            existingTab.remove();
+          }
+        }
+        var drawerBody = document.querySelector('#pdDrawer .pd-drawer-body');
+        var existingDrawer = document.getElementById('pdDrawerPastorLink');
+        if (drawerBody) {
+          if (isActive) {
+            if (!existingDrawer) {
+              var section = document.createElement('div');
+              section.id = 'pdDrawerPastorLink';
+              section.className = 'pd-drawer-group pd-pastor-drawer-item';
+              section.innerHTML = '<div class="pd-drawer-label">Leadership</div>' +
+                '<a class="pd-drawer-item" href="/pastor-portal">' +
+                '<i class="pd-i pd-i-shield-check" aria-hidden="true"></i>' +
+                '<span>Pastor Portal</span>' +
+                '</a>';
+              drawerBody.insertBefore(section, drawerBody.firstChild);
+            }
+          } else if (existingDrawer) {
+            existingDrawer.remove();
+          }
+        }
+      } catch (e) {}
+    }
+
+    function readPastor(user, attempts) {
+      if (!user) return Promise.resolve({ status: 'signed-out', active: false, account: null });
+      var ref = refFor('pastorAccounts', user.uid);
+      if (!fb || !fb.getDoc || !ref) {
+        return Promise.resolve({ status: 'unknown', active: false, account: null });
+      }
+      var tries = attempts || 2;
+      var attempt = 0;
+      function once() {
+        return fb.getDoc(ref).then(function (snap) {
+          if (!snap.exists()) return { status: 'confirmed', active: false, account: null };
+          var data = snap.data() || {};
+          var isActive = data.status === 'active';
+          return { status: 'confirmed', active: isActive, account: Object.assign({ uid: snap.id }, data) };
+        }, function () {
+          attempt += 1;
+          if (attempt >= tries) return { status: 'unknown', active: false, account: null };
+          return new Promise(function (resolve) { setTimeout(resolve, 400 * attempt); }).then(once);
+        });
+      }
+      return once();
+    }
+
+    function pastor(user, options) {
+      options = options || {};
+      return readPastor(user, options.attempts).then(function (res) {
+        if (res.status === 'signed-out') {
+          forgetPastor();
+          syncPastorNav(false);
+          try { document.dispatchEvent(new CustomEvent('pd:pastor', { detail: { uid: null, status: 'none', active: false, account: null } })); } catch (e) {}
+          return 'none';
+        }
+        if (res.status === 'confirmed') {
+          if (res.active && res.account) {
+            rememberPastor(user, res.account);
+            syncPastorNav(true);
+            try { document.dispatchEvent(new CustomEvent('pd:pastor', { detail: { uid: user.uid, status: 'active', active: true, account: res.account } })); } catch (e) {}
+            return 'pastor';
+          }
+          forgetPastor();
+          syncPastorNav(false);
+          try {
+            document.dispatchEvent(new CustomEvent('pd:pastor', {
+              detail: { uid: user.uid, status: res.account ? res.account.status : 'none', active: false, account: res.account }
+            }));
+          } catch (e) {}
+          return 'none';
+        }
+        var rememberedAcc = rememberedPastor(user);
+        syncPastorNav(!!rememberedAcc);
+        return 'unknown';
+      });
+    }
+
+    function watchPastor(user, onChange) {
+      if (!user || !fb || !fb.onSnapshot) return null;
+      var ref = refFor('pastorAccounts', user.uid);
+      if (!ref) return null;
+      try {
+        return fb.onSnapshot(ref, function (snap) {
+          var data = snap && snap.exists() ? Object.assign({ uid: snap.id }, snap.data() || {}) : null;
+          var active = !!(data && data.status === 'active');
+          if (active) rememberPastor(user, data);
+          else forgetPastor();
+          syncPastorNav(active);
+          try {
+            document.dispatchEvent(new CustomEvent('pd:pastor', {
+              detail: { uid: user.uid, status: data ? data.status : 'none', active: active, account: data }
+            }));
+          } catch (e) {}
+          if (onChange) onChange(active ? 'pastor' : 'none', data);
+        }, function () {});
+      } catch (e) { return null; }
+    }
+
     return {
       admin: function (user, options) { return view('admin', user, options); },
       finance: function (user, options) { return view('finance', user, options); },
+      pastor: pastor,
       remembered: remembered,
+      rememberedPastor: rememberedPastor,
       watch: watch,
+      watchPastor: watchPastor,
+      syncPastorNav: syncPastorNav,
       forget: forget,
-      keys: { admin: ADMIN_KEY, finance: FINANCE_KEY },
+      forgetPastor: forgetPastor,
+      keys: { admin: ADMIN_KEY, finance: FINANCE_KEY, pastor: PASTOR_KEY },
       ttl: TTL
     };
   })();

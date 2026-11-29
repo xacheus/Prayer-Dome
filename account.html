@@ -1426,6 +1426,17 @@
                     </div>
                     <p class="admin-access-foot"><i class="pd-i pd-i-user-star" aria-hidden="true"></i> Team members are managed in Admin Dashboard → Team Management.</p>
                 </div>
+                <!-- Pastor Portal Access (shown only to active administrator-authorized pastors) -->
+                <div id="pastorPortalCard" class="admin-access-card" style="display: none;">
+                    <div class="admin-access-head">
+                        <i class="pd-i pd-i-shield-check"></i>
+                        <span>Pastor Portal</span>
+                    </div>
+                    <p class="admin-access-sub" id="pastorPortalCardSub">Your Prayer Dome pastor account is active. Open your Pastor Portal to manage your church, congregation, sermons, events and ministry reports.</p>
+                    <div class="admin-access-actions">
+                        <a href="pastor-portal.html" class="btn btn-primary admin-access-btn"><i class="pd-i pd-i-layout-dashboard"></i> Open Pastor Portal</a>
+                    </div>
+                </div>
                 <button onclick="showDeleteAccountModal()" class="btn btn-outline delete-account-btn" type="button">
                     <i class="pd-i pd-i-trash"></i> Delete Account
                 </button>
@@ -1925,7 +1936,7 @@
     <script type="module" onerror="if (window.pdMarkAuthUnavailable) window.pdMarkAuthUnavailable('The sign-in service could not be reached from this device.');">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, deleteUser, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, getDocs, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, getDocs, increment, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
         /* The imports above resolved, so the sign-in service is reachable and
@@ -2612,6 +2623,18 @@
                     adminCard.style.display = (role === 'finance' || role === 'admin') ? 'block' : 'none';
                 }).catch(() => {});
             }
+            const pastorCard = document.getElementById('pastorPortalCard');
+            if (pastorCard && window.PDApp && PDApp.roles) {
+                const rememberedPastor = PDApp.roles.rememberedPastor(user);
+                pastorCard.style.display = rememberedPastor ? 'block' : 'none';
+                PDApp.roles.pastor(user).then((status) => {
+                    if (status === 'unknown') return;
+                    pastorCard.style.display = status === 'pastor' ? 'block' : 'none';
+                }).catch(() => {});
+                PDApp.roles.watchPastor(user, (status) => {
+                    pastorCard.style.display = status === 'pastor' ? 'block' : 'none';
+                });
+            }
 
             document.getElementById('pNameDisplay').innerText = fullName;
             document.getElementById('pRoleDisplay').innerText = (data.ministry || data.role || 'Member').toUpperCase();
@@ -2851,17 +2874,67 @@
          * signed-in account is confirmed as an administrator we hand them
          * straight over — one Prayer Dome sign-in covers the whole platform, so
          * the console never has to ask for credentials of its own. */
+        async function acceptPastorInvitationIfRequested(user) {
+            let inviteId = '';
+            let token = '';
+            try {
+                const params = new URLSearchParams(window.location.search);
+                inviteId = params.get('invite') || '';
+                token = params.get('token') || '';
+            } catch (e) {}
+            if (!inviteId || !token || !user) return false;
+            try {
+                const idToken = await user.getIdToken();
+                const res = await fetch('/api/pastor', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + idToken
+                    },
+                    body: JSON.stringify({ action: 'invitation.accept', payload: { inviteId, token } })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json.ok) {
+                    showToast('Your Pastor Portal invitation has been activated.', 'success');
+                    if (window.PDApp && PDApp.roles) await PDApp.roles.pastor(user);
+                    try {
+                        const clean = new URL(window.location.href);
+                        clean.searchParams.delete('invite');
+                        clean.searchParams.delete('token');
+                        window.history.replaceState({}, '', clean.pathname + clean.search);
+                    } catch (e) {}
+                    return true;
+                }
+                // Fallback to Firebase Cloud Function if /api/pastor is unavailable on this host.
+                const pastorActionCall = httpsCallable(cloudFunctions, 'pastorAction');
+                const cfRes = await pastorActionCall({ action: 'invitation.accept', payload: { inviteId, token } });
+                if (cfRes && cfRes.data && cfRes.data.ok) {
+                    showToast('Your Pastor Portal invitation has been activated.', 'success');
+                    if (window.PDApp && PDApp.roles) await PDApp.roles.pastor(user);
+                    return true;
+                }
+                showToast((json.error && json.error.message) || 'Could not activate pastor invitation.', 'error');
+            } catch (error) {
+                showToast((error && error.message) || 'Could not activate pastor invitation.', 'error');
+            }
+            return false;
+        }
+
         async function continueToAdminConsoleIfRequested() {
             let requested = '';
             try { requested = new URLSearchParams(window.location.search).get('next') || ''; } catch (e) {}
-            if (requested !== 'admin') return false;
             const user = auth.currentUser;
-            if (!user) return false;
-            // The shared role layer checks memberships/<uid> then users/<uid>
-            // with retries, and a device that already proved the role keeps it
-            // through an outage, so a leader is never stranded here with a
-            // false "no admin role" message.
-            if (!window.PDApp || !PDApp.roles) return false;
+            if (!user || !window.PDApp || !PDApp.roles) return false;
+            if (requested === 'pastor-portal') {
+                const pStatus = await PDApp.roles.pastor(user);
+                if (pStatus !== 'pastor') {
+                    showToast('Signed in. An administrator must activate your Pastor Portal access before opening the portal.', 'info');
+                    return false;
+                }
+                window.location.replace('pastor-portal.html');
+                return true;
+            }
+            if (requested !== 'admin') return false;
             const status = await PDApp.roles.admin(user);
             const trustedOffline = status === 'unknown' && PDApp.roles.remembered(user) === 'admin';
             if (status !== 'admin' && !trustedOffline) {
@@ -2883,7 +2956,7 @@
                 window.pdSetAuthView('loading');
 
                 if (window.PDApp) {
-                    PDApp.setFirestore({ db, doc, getDoc, setDoc, updateDoc, collection, query, orderBy, limit, getDocs, serverTimestamp, auth });
+                    PDApp.setFirestore({ db, doc, getDoc, setDoc, updateDoc, collection, query, orderBy, limit, getDocs, onSnapshot, serverTimestamp, auth });
                     PDApp.notifications.registerDevice(user.uid);
                     PDApp.notifications.syncPreferences();
                     PDApp.notifications.syncReminder();
@@ -2934,12 +3007,17 @@
                 }
                 await checkEmailVerification().catch(() => {});
                 await handleEmailVerificationLink().catch(error => console.error('Verification link error:', error));
+                await acceptPastorInvitationIfRequested(user).catch(() => false);
                 await continueToAdminConsoleIfRequested();
             } else {
                 authView.settled = true;
                 profileCache.uid = '';
                 profileCache.data = null;
                 profileCache.member = null;
+                if (window.PDApp && PDApp.roles) {
+                    PDApp.roles.forgetPastor();
+                    PDApp.roles.syncPastorNav(false);
+                }
                 window.pdSetAuthView('signed-out');
             }
         });

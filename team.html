@@ -1245,8 +1245,12 @@
             const memorial = member.status === 'deceased';
             const safeName = String(member.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
             const facts = [];
+            const slug = member.slug || (PDTeam.slugOf ? PDTeam.slugOf(member.name) : '');
             if (member.department) {
                 facts.push(`<span class="team-fact"><i class="pd-i pd-i-briefcase" aria-hidden="true"></i>${escTeam(member.department)}</span>`);
+            }
+            if (member.churchLocationName) {
+                facts.push(`<span class="team-fact"><i class="pd-i pd-i-church" aria-hidden="true"></i>${escTeam(member.churchLocationName)}</span>`);
             }
             if (member.country) {
                 facts.push(`<span class="team-fact"><i class="pd-i pd-i-map-pin" aria-hidden="true"></i>${escTeam(member.country)}</span>`);
@@ -1271,7 +1275,7 @@
                    </div>`
                 : '';
             return `
-                <article class="team-card${memorial ? ' is-late team-card-memorial' : ''}" style="animation-delay: ${(options.index || 0) * 0.05}s">
+                <article id="${slug ? 'pastor-' + escTeam(slug) : ''}" data-pastor-slug="${escTeam(slug)}" class="team-card${memorial ? ' is-late team-card-memorial' : ''}${options.spotlight ? ' pd-pastor-spotlight' : ''}" style="animation-delay: ${(options.index || 0) * 0.05}s${options.spotlight ? ';outline:2px solid var(--gold-accent,#d4a929);box-shadow:0 18px 44px rgba(10,60,126,.18);' : ''}">
                     ${memorial ? '<span class="team-late-flag"><i class="pd-i pd-i-feather" aria-hidden="true"></i> In Loving Memory</span>' : ''}
                     <div class="team-image">
                         <img src="${escTeam(member.image || '/assets/avatar-default.svg')}" alt="${escTeam(member.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/assets/avatar-default.svg';">
@@ -1302,10 +1306,22 @@
                 </article>`;
         }
 
+        function requestedPastorSlug() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const q = (params.get('pastor') || '').trim().toLowerCase();
+                if (q) return q;
+                const match = /^\/pastors\/([^/?#]+)/i.exec(window.location.pathname || '');
+                if (match && match[1]) return decodeURIComponent(match[1]).toLowerCase();
+            } catch (e) {}
+            return '';
+        }
+
         window.renderTeam = renderTeam;
         function renderTeam() {
             const container = document.getElementById('teamGrid');
             const living = activeMembers();
+            const targetSlug = requestedPastorSlug();
             let filtered = living;
             if (currentFilter !== 'all') {
                 filtered = filtered.filter(member => member.category === currentFilter);
@@ -1332,7 +1348,23 @@
                 container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-sub,#64748b);"><i class="pd-i pd-i-users" style="font-size:1.6rem;opacity:.4;display:block;margin-bottom:10px;"></i>No team members in this category yet.</div>';
                 return;
             }
-            container.innerHTML = filtered.map((member, index) => memberCard(member, { index: index })).join('');
+            if (targetSlug) {
+                const idx = filtered.findIndex(m => (m.slug || (PDTeam.slugOf ? PDTeam.slugOf(m.name) : '')) === targetSlug);
+                if (idx > 0) {
+                    const matched = filtered.splice(idx, 1)[0];
+                    filtered.unshift(matched);
+                }
+            }
+            container.innerHTML = filtered.map((member, index) => {
+                const slug = member.slug || (PDTeam.slugOf ? PDTeam.slugOf(member.name) : '');
+                return memberCard(member, { index: index, spotlight: !!(targetSlug && slug === targetSlug) });
+            }).join('');
+            if (targetSlug) {
+                const el = document.getElementById('pastor-' + targetSlug);
+                if (el) {
+                    setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+                }
+            }
         }
 
         function renderMemorial() {

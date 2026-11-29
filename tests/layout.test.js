@@ -134,10 +134,9 @@ for (const page of pages) {
     `${page}: table wrappers are never nested`);
   window.close();
 }
-// 50 admin tables (including the billing, giving, withdrawals, email, radio
-// programming and studio views) plus the single finance table are all covered.
-// The expectation was stale at 48 and failed on the base revision as well.
-assert.equal(totalTables, 51, 'all admin and finance tables are covered by the responsive wrapper model');
+// 55 admin tables (including Pastor Management, billing, giving, withdrawals,
+// email, radio programming and studio views) plus 3 finance tables are all covered.
+assert.equal(totalTables, 58, 'all admin and finance tables are covered by the responsive wrapper model');
 
 /* --------------------------------------------------- dynamic admin/report rows */
 (async () => {
