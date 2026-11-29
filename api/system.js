@@ -21,6 +21,7 @@ const brevo = require('../functions/brevo');
 const billingServer = require('../lib/billing-server');
 const pastorServer = require('../lib/pastor-server');
 const verificationServer = require('../lib/verification-server');
+const accountEmailServer = require('../lib/account-email-server');
 
 function operation(req) {
   const query = req && req.query;
@@ -216,5 +217,6 @@ module.exports = function system(req, res) {
   if (op === 'payment-webhook') return billingServer.webhookHandler(req, res);
   if (op === 'pastor') return pastorServer.pastorHandler(req, res);
   if (op === 'verify' || op === 'verification') return verificationServer.verificationHandler(req, res);
+  if (op === 'email-verify' || op === 'account-email') return accountEmailServer.emailVerifyHandler(req, res);
   return health(req, res);
 };

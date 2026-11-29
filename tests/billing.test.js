@@ -155,20 +155,16 @@ test('payment collections are server-write-only', () => {
   assert.match(rules, /match \/wallets\/\{userId\}[\s\S]{0,700}balance == 0/);
 });
 
-test('receipts upload to private Storage and are opened through a signed URL', () => {
-  const rules = read('storage.rules');
-  assert.match(rules, /match \/billingEvidence\/\{uid\}\/\{fileName\}/);
-  assert.match(rules, /allow read:[\s\S]{0,160}request\.auth\.uid == uid/);
-  assert.match(rules, /match \/\{allPaths=\*\*\}/);
-  assert.match(rules, /allow read, write: if false/);
+test('receipts upload via Cloudinary without Firebase Storage', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'storage.rules')), false,
+    'storage.rules must be removed once Firebase Storage is retired');
   const support = read('support.html');
-  assert.match(support, /uploadBytes\(storageRef\(storage, path\)/);
-  assert.match(support, /billingEvidence\//);
-  assert.match(support, /evidence\.signedUrl/);
-  assert.doesNotMatch(support, /preset: 'gallery_uploads',\s*\n\s*maxBytes: 5000000[\s\S]{0,120}evidenceUrl/);
+  assert.doesNotMatch(support, /firebase-storage\.js|getStorage\(|uploadBytes\(/);
+  assert.match(support, /PDUpload\.upload\(file,\s*\{\s*preset:\s*'donation_proofs'/);
+  assert.match(support, /billing_evidence\//);
   const billing = read('functions/billing.js');
-  assert.match(billing, /getSignedUrl\(/);
-  assert.match(billing, /evidencePath/);
+  assert.doesNotMatch(billing, /admin\.storage\(/);
+  assert.match(billing, /evidenceUrl/);
 });
 
 test('the support page loads the shared billing catalogue and confirmations', () => {

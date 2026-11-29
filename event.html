@@ -126,6 +126,7 @@
     <!-- PD-SEO:END -->
     <link rel="stylesheet" href="/assets/pd-icons.css">
     <script src="/assets/pd-icons.js"></script>
+    <script src="/assets/pd-upload.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Great+Vibes&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
@@ -1176,9 +1177,14 @@
         // Upload image if provided
         let imageUrl = null;
         if (eventImage) {
-            const storageRef = ref(storage, `events/${Date.now()}_${eventImage.name}`);
-            await uploadBytes(storageRef, eventImage);
-            imageUrl = await getDownloadURL(storageRef);
+            if (!window.PDUpload || typeof window.PDUpload.upload !== 'function') {
+                throw new Error('Media uploader is unavailable right now.');
+            }
+            const uploaded = await window.PDUpload.upload(eventImage, {
+                preset: 'gallery_uploads',
+                folder: 'events'
+            });
+            imageUrl = uploaded.url;
         }
         
         await addDoc(collection(db, "events"), {

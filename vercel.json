@@ -54,6 +54,10 @@
       "destination": "/api/system?op=verify"
     },
     {
+      "source": "/api/email-verify",
+      "destination": "/api/system?op=email-verify"
+    },
+    {
       "source": "/verify",
       "destination": "/verify.html"
     },
