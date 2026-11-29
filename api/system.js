@@ -207,16 +207,26 @@ async function liveIce(req, res) {
   });
 }
 
-module.exports = function system(req, res) {
-  var op = operation(req);
-  if (op === 'newsletter') return brevo.newsletterHandler(req, res);
-  if (op === 'live-ice') return liveIce(req, res);
-  // Billing and Pastor Portal live on this consolidated endpoint so Hobby
-  // deployments stay within the 12-serverless-function limit.
-  if (op === 'billing') return billingServer.billingHandler(req, res);
-  if (op === 'payment-webhook') return billingServer.webhookHandler(req, res);
-  if (op === 'pastor') return pastorServer.pastorHandler(req, res);
-  if (op === 'verify' || op === 'verification') return verificationServer.verificationHandler(req, res);
-  if (op === 'email-verify' || op === 'account-email') return accountEmailServer.emailVerifyHandler(req, res);
-  return health(req, res);
+module.exports = async function system(req, res) {
+  try {
+    var op = operation(req);
+    if (op === 'newsletter') return await brevo.newsletterHandler(req, res);
+    if (op === 'live-ice') return await liveIce(req, res);
+    // Billing, Pastor Portal, ID verification, and email verification live on
+    // this consolidated endpoint so Hobby deployments stay within the 12-function limit.
+    if (op === 'billing') return await billingServer.billingHandler(req, res);
+    if (op === 'payment-webhook') return await billingServer.webhookHandler(req, res);
+    if (op === 'pastor') return await pastorServer.pastorHandler(req, res);
+    if (op === 'verify' || op === 'verification') return await verificationServer.verificationHandler(req, res);
+    if (op === 'email-verify' || op === 'account-email') return await accountEmailServer.emailVerifyHandler(req, res);
+    return health(req, res);
+  } catch (error) {
+    console.error('[api/system] unhandled error:', error && (error.stack || error.message || error));
+    if (!res.headersSent) {
+      return sendJson(res, 500, {
+        ok: false,
+        error: { code: 'internal', message: 'A server error occurred while processing this request. Please try again.' }
+      });
+    }
+  }
 };
