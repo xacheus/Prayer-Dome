@@ -639,10 +639,10 @@
         .cr80-back-info > div { display: flex; flex-direction: column; gap: 0; min-width: 0; line-height: 1.14; }
         .cr80-back-info .cr80-label { color: #5b6b82; opacity: 1; font-size: clamp(.33rem, 1.32cqi, .46rem); line-height: 1.1; }
         .cr80-back-info strong { display: block; font-size: clamp(.44rem, 1.85cqi, .64rem); line-height: 1.18; font-weight: 700; overflow-wrap: break-word; word-break: normal; }
-        .cr80-sign { display: flex; flex-direction: column; justify-content: flex-end; text-align: center; min-width: 0; overflow: hidden; padding-bottom: 2px; }
-        .cr80-sign img { max-height: clamp(20px, 7.5cqi, 34px); max-width: 100%; object-fit: contain; margin: 0 auto 1px; }
+        .cr80-sign { display: flex; flex-direction: column; justify-content: flex-end; text-align: center; min-width: 0; overflow: visible; padding-bottom: 4px; }
+        .cr80-sign img { max-height: clamp(20px, 7.5cqi, 34px); max-width: 100%; object-fit: contain; margin: 0 auto 2px; }
         .cr80-sign-line { border-top: 1px solid #10233f; margin: 2px 2px 3px; flex: 0 0 auto; }
-        .cr80-sign small { font-size: clamp(.3rem, 1.15cqi, .4rem); letter-spacing: .04em; text-transform: uppercase; color: #5b6b82; line-height: 1.2; }
+        .cr80-sign small { display: block; font-size: clamp(.3rem, 1.15cqi, .4rem); letter-spacing: .04em; text-transform: uppercase; color: #5b6b82; line-height: 1.32; }
         .cr80-sign .cr80-sign-name {
             display: block;
             font-size: clamp(.4rem, 1.55cqi, .54rem);
@@ -857,10 +857,12 @@
         .cr80-card.cr80-exporting .cr80-org { font-size: 15px !important; line-height: 1.08 !important; letter-spacing: 1.4px !important; }
         .cr80-card.cr80-exporting .cr80-sub { font-size: 8.4px !important; line-height: 1.2 !important; margin-top: 2px !important; letter-spacing: 0.7px !important; white-space: nowrap !important; }
         .cr80-card.cr80-exporting .cr80-kind {
-            display: inline-block !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
             font-size: 8px !important;
             line-height: 1.15 !important;
-            padding: 4px 10px 5px !important;
+            padding: 4px 10px !important;
             letter-spacing: 0.8px !important;
         }
         .cr80-card.cr80-exporting .cr80-main {
@@ -907,11 +909,12 @@
             padding: 3px 9px 4px !important;
         }
         .cr80-card.cr80-exporting .cr80-back-body {
-            grid-template-columns: 116px minmax(0, 1fr) 162px !important;
+            grid-template-columns: 116px minmax(0, 1fr) 172px !important;
             gap: 15px !important;
             flex: 1 1 auto !important;
             min-height: 0 !important;
             align-items: center !important;
+            overflow: visible !important;
         }
         .cr80-card.cr80-exporting .cr80-qr { padding: 6px !important; gap: 4px !important; border-radius: 8px !important; }
         .cr80-card.cr80-exporting #idQr,
@@ -921,11 +924,12 @@
         .cr80-card.cr80-exporting .cr80-back-info > div { display: block !important; line-height: 1.15 !important; }
         .cr80-card.cr80-exporting .cr80-back-info .cr80-label { font-size: 7px !important; line-height: 1.15 !important; margin-bottom: 1px !important; }
         .cr80-card.cr80-exporting .cr80-back-info strong { display: block !important; font-size: 10.5px !important; line-height: 1.2 !important; }
-        .cr80-card.cr80-exporting .cr80-sign { padding-bottom: 2px !important; }
-        .cr80-card.cr80-exporting .cr80-sign img { max-height: 44px !important; margin: 0 auto 2px !important; }
+        .cr80-card.cr80-exporting .cr80-sign { overflow: visible !important; padding: 2px 0 8px !important; }
+        .cr80-card.cr80-exporting .cr80-sign img { max-height: 40px !important; margin: 0 auto 3px !important; }
         .cr80-card.cr80-exporting .cr80-sign-line { margin: 2px 4px 4px !important; }
-        .cr80-card.cr80-exporting .cr80-sign .cr80-sign-name { font-size: 9px !important; line-height: 1.18 !important; }
-        .cr80-card.cr80-exporting .cr80-sign small { font-size: 6.4px !important; line-height: 1.18 !important; }
+        .cr80-card.cr80-exporting .cr80-sign .cr80-sign-name { font-size: 9.2px !important; line-height: 1.25 !important; }
+        .cr80-card.cr80-exporting .cr80-sign small { display: block !important; font-size: 7px !important; line-height: 1.35 !important; }
+        .cr80-card.cr80-exporting #idSignRole { display: block !important; font-size: 7px !important; line-height: 1.38 !important; padding-bottom: 2px !important; white-space: nowrap !important; }
         .cr80-card.cr80-exporting .cr80-foot-back { font-size: 7.2px !important; line-height: 1.2 !important; }
     </style>
     <link rel="stylesheet" href="/assets/pd-brand.css">
