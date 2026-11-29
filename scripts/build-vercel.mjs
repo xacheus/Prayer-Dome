@@ -20,7 +20,7 @@ import { dirname, extname, join, relative } from 'node:path';
 
 const ROOT = process.cwd();
 const OUTPUT = join(ROOT, 'dist');
-const PUBLIC_DIRECTORIES = ['assets', 'documents'];
+const PUBLIC_DIRECTORIES = ['assets', 'documents', 'widgets'];
 const PUBLIC_WELL_KNOWN_FILES = ['assetlinks.json'];
 const PUBLIC_ROOT_FILES = [
   'Prayer-Dome-User-Guide.pdf',
