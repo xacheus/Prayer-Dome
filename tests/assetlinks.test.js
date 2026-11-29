@@ -39,6 +39,7 @@ function t(name, ok, extra = '') {
 // used in this file.
 const SHA256_PRIMARY = '43:70:D7:09:23:4E:F0:0B:A5:E0:88:1E:24:23:C6:1D:BB:76:48:F0:FB:31:1E:00:1F:D2:7B:D2:5A:B9:5C:70';
 const SHA256_SECOND = '8E:FE:79:08:BE:C6:D9:EA:8F:4E:F7:9C:66:FE:4B:1E:07:3C:76:59:D1:96:42:C6:93:90:3C:7A:B7:AE:67:D5';
+const SHA256_THIRD = '29:82:29:61:E6:CA:1D:2E:5D:40:59:40:CD:F1:FD:51:D5:62:2F:B3:49:9A:12:AF:F4:A7:FE:44:1D:83:0B:CA';
 const SHA1_SUPPLIED = '80:6D:53:AC:A3:CA:F6:D7:7D:F8:37:39:F4:F6:DE:43:F3:F4:2B:0E';
 
 const statement = (packageName, fingerprints, relation = ['delegate_permission/common.handle_all_urls']) => ([{
@@ -97,9 +98,10 @@ function serve(handler) {
     shipped.targets.every((target) => target.fingerprints.every((entry) => entry.bytes === 32)));
   t('it keeps the legacy Median listing instead of dropping installed installs',
     shipped.targets.some((target) => target.package === 'co.median.android.qdoxnjx' && target.kind === 'legacy'));
-  t('the app package statement carries the supplied SHA-256 fingerprint',
-    shipped.targets.find((target) => target.package === 'net.prayerdome.app')
-      .fingerprints.some((entry) => entry.normalized === SHA256_PRIMARY));
+  t('the app package statement carries the supplied SHA-256 fingerprints',
+    [SHA256_PRIMARY, SHA256_SECOND, SHA256_THIRD].every((fp) =>
+      shipped.targets.find((target) => target.package === 'net.prayerdome.app')
+        .fingerprints.some((entry) => entry.normalized === fp)));
 
   /* ------------------------------------------------------- validation rules */
   const options = { appPackages: ['net.prayerdome.app'], legacyPackages: links.LEGACY_PACKAGES };
