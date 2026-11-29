@@ -349,9 +349,9 @@
         details.map((item) => '<div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:0;"><dt style="font-size:.58rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--text-sub);">' + esc(item[0]) + '</dt><dd style="margin:3px 0 0;font-size:.82rem;font-weight:700;overflow-wrap:break-word;">' + esc(item[1]) + '</dd></div>').join('') +
       '</dl>' + amountCheck +
       '<h3 style="font-size:.92rem;margin:0 0 8px;">Payment evidence</h3>' + evidence +
-      (row.status === 'pending_verification' ?
+      (row.status === 'pending_verification' || (row.kind === 'subscription' && row.status === 'pending_payment') ?
         '<div style="margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev);">' +
-          '<label style="display:flex;gap:10px;align-items:flex-start;font-size:.8rem;line-height:1.5;font-weight:700;"><input id="payVerifiedCheck" type="checkbox" style="width:18px;height:18px;margin-top:1px;"> I checked this receipt against the ministry Mobile Money / bank account and the exact amount and reference match.</label>' +
+          '<label style="display:flex;gap:10px;align-items:flex-start;font-size:.8rem;line-height:1.5;font-weight:700;"><input id="payVerifiedCheck" type="checkbox" style="width:18px;height:18px;margin-top:1px;"> I checked this payment against the ministry Mobile Money / bank account and the exact amount and reference match.</label>' +
           '<div class="form-group" style="margin-top:12px;"><label>Verification note (optional)</label><textarea id="payVerificationNote" class="form-control" rows="2" maxlength="500" placeholder="e.g. Matched MTN statement 22 Nov, ref on receipt"></textarea></div>' +
         '</div>' : '') +
       (row.status === 'approved' ? '<p style="margin-top:16px;padding:12px 14px;border-radius:10px;background:rgba(16,185,129,.1);color:#047857;font-weight:700;font-size:.8rem;">Approved by ' + esc(row.approvedBy || 'an administrator') + '. ' + esc(row.verificationNote || '') + '</p>' : '');
@@ -359,7 +359,10 @@
       (row.status === 'pending_verification'
         ? '<button class="btn btn-danger" type="button" onclick="rejectPayment(\'' + esc(row.reference) + '\')"><i class="pd-i pd-i-circle-x"></i> Reject</button>' +
           '<button class="btn btn-primary" type="button" onclick="confirmApprovePayment(\'' + esc(row.reference) + '\')"><i class="pd-i pd-i-shield-check"></i> Approve verified payment</button>'
-        : '<button class="btn btn-outline" type="button" onclick="closeModal(\'modalPaymentReview\')">Close</button>');
+        : (row.kind === 'subscription' && row.status === 'pending_payment'
+          ? '<button class="btn btn-danger" type="button" onclick="rejectPayment(\'' + esc(row.reference) + '\')"><i class="pd-i pd-i-circle-x"></i> Reject</button>' +
+            '<button class="btn btn-primary" type="button" onclick="activateSubscriptionFromReview(\'' + esc(row.subscriptionId || '') + '\', \'' + esc(row.reference) + '\', \'' + esc(row.userId || '') + '\', \'' + esc(row.planId || '') + '\')"><i class="pd-i pd-i-shield-check"></i> Verify &amp; activate plan</button>'
+          : '<button class="btn btn-outline" type="button" onclick="closeModal(\'modalPaymentReview\')">Close</button>'));
   };
 
   window.confirmApprovePayment = async function (reference) {
@@ -445,12 +448,130 @@
         '<td>' + esc(date(row.programExpiresAt)) + '</td>' +
         '<td style="font-family:monospace;font-size:.68rem;word-break:break-all;">' + esc(payment || '—') + '</td>' +
         '<td><div style="display:flex;gap:5px;flex-wrap:wrap;">' +
+          (row.effective !== 'active' ? '<button class="btn btn-primary btn-sm" type="button" onclick="activateSubscriptionAdmin(\'' + esc(row.id) + '\', \'' + esc(payment) + '\')"><i class="pd-i pd-i-shield-check"></i> Activate</button>' : '') +
           (payment ? '<button class="btn btn-outline btn-sm" type="button" onclick="openPaymentReview(\'' + esc(payment) + '\')"><i class="pd-i pd-i-receipt-text"></i> Payment</button>' : '') +
           (row.userId ? '<button class="btn btn-outline btn-sm" type="button" onclick="viewFullMemberDetails(\'' + esc(row.userId) + '\')"><i class="pd-i pd-i-user"></i> Member</button>' : '') +
         '</div></td>' +
       '</tr>';
     }).join('');
   }
+
+  window.activateSubscriptionFromReview = async function (subscriptionId, paymentReference, userId, planId) {
+    const checkbox = document.getElementById('payVerifiedCheck');
+    if (!checkbox || !checkbox.checked) {
+      if (typeof window.toast === 'function') window.toast('Tick the verification box first.', 'error');
+      return;
+    }
+    const note = (document.getElementById('payVerificationNote') || {}).value || '';
+    window.showLoading();
+    try {
+      await callBilling('subscriptions.activate', {
+        subscriptionId,
+        paymentReference,
+        userId,
+        planId,
+        confirmed: true,
+        note
+      });
+      window.hideLoading();
+      window.closeModal('modalPaymentReview');
+      refreshAfter('Payment verified — plan activated.');
+    } catch (error) {
+      window.hideLoading();
+      if (typeof window.toast === 'function') window.toast(error.message, 'error');
+    }
+  };
+
+  window.activateSubscriptionAdmin = async function (subscriptionId, paymentReference) {
+    if (!subscriptionId) return;
+    if (!window.confirm('Confirm that payment for this plan has been verified against the ministry account and activate it now?')) return;
+    const note = String(window.prompt('Optional verification note (e.g. MoMo/bank reference):') || '').trim();
+    window.showLoading();
+    try {
+      await callBilling('subscriptions.activate', {
+        subscriptionId,
+        paymentReference: paymentReference || '',
+        confirmed: true,
+        note
+      });
+      window.hideLoading();
+      refreshAfter('Support plan activated.');
+    } catch (error) {
+      window.hideLoading();
+      if (typeof window.toast === 'function') window.toast(error.message, 'error');
+    }
+  };
+
+  window.openActivateSubscriptionModal = async function () {
+    const memberSelect = document.getElementById('activateSubMember');
+    const planSelect = document.getElementById('activateSubPlan');
+    const refInput = document.getElementById('activateSubPaymentRef');
+    const noteInput = document.getElementById('activateSubNote');
+    const check = document.getElementById('activateSubConfirmed');
+    if (refInput) refInput.value = '';
+    if (noteInput) noteInput.value = '';
+    if (check) check.checked = false;
+
+    let members = (window.dashboardPerformanceCache && Array.isArray(window.dashboardPerformanceCache.members))
+      ? window.dashboardPerformanceCache.members : [];
+    if (!members.length) {
+      try {
+        const snap = await getDocs(collection(bridge.db, 'memberships'));
+        members = snap.docs.map((entry) => Object.assign({ id: entry.id }, entry.data()));
+      } catch (e) { /* keep empty */ }
+    }
+    const approvedMembers = members
+      .filter((m) => !m.status || m.status === 'approved')
+      .sort((a, b) => String(a.fullName || a.email || a.id).localeCompare(String(b.fullName || b.email || b.id)));
+    if (memberSelect) {
+      memberSelect.innerHTML = approvedMembers.length
+        ? '<option value="">Choose a member…</option>' + approvedMembers.map((m) =>
+            '<option value="' + esc(m.id) + '">' + esc(m.fullName || m.email || m.id) +
+            (m.membershipId ? ' (' + esc(m.membershipId) + ')' : '') + '</option>'
+          ).join('')
+        : '<option value="">No approved members found</option>';
+    }
+
+    let planRows = plans.length ? plans : ((Billing && Billing.PLANS) || []);
+    planRows = planRows.filter((p) => p.active !== false);
+    if (planSelect) {
+      planSelect.innerHTML = planRows.length
+        ? '<option value="">Choose a support plan…</option>' + planRows.map((p) =>
+            '<option value="' + esc(p.id) + '">' + esc(p.name) + ' — ' + money(p.price, p.currency) + '/mo</option>'
+          ).join('')
+        : '<option value="">No active plans available</option>';
+    }
+
+    const modal = document.getElementById('modalActivateSubscription');
+    if (modal) modal.style.display = 'flex';
+  };
+
+  window.submitActivateSubscriptionModal = async function () {
+    const userId = String((document.getElementById('activateSubMember') || {}).value || '').trim();
+    const planId = String((document.getElementById('activateSubPlan') || {}).value || '').trim();
+    const paymentReference = String((document.getElementById('activateSubPaymentRef') || {}).value || '').trim();
+    const note = String((document.getElementById('activateSubNote') || {}).value || '').trim();
+    const confirmed = !!(document.getElementById('activateSubConfirmed') || {}).checked;
+    if (!userId) return window.toast('Select a member first.', 'error');
+    if (!planId) return window.toast('Select a support plan first.', 'error');
+    if (!confirmed) return window.toast('Tick the confirmation box first.', 'error');
+    window.showLoading();
+    try {
+      await callBilling('subscriptions.activate', {
+        userId,
+        planId,
+        paymentReference,
+        note,
+        confirmed: true
+      });
+      window.hideLoading();
+      window.closeModal('modalActivateSubscription');
+      refreshAfter('Support plan activated for member.');
+    } catch (error) {
+      window.hideLoading();
+      if (typeof window.toast === 'function') window.toast(error.message, 'error');
+    }
+  };
 
   window.expireSubscriptionsNow = async function () {
     if (!window.confirm('Mark every active subscription whose expiry has passed as expired?')) return;

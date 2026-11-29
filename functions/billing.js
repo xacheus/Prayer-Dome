@@ -857,41 +857,65 @@ async function approvePayment(data, context) {
     }
 
     if (payment.kind === 'subscription') {
-      if (!payment.subscriptionId) fail('failed-precondition', 'The subscription record is missing.');
-      const subRef = db.collection('subscriptions').doc(payment.subscriptionId);
+      const resolvedSubId = payment.subscriptionId ||
+        (payment.planId ? subscriptionId(payment.userId, payment.planId) : '');
+      if (!resolvedSubId) fail('failed-precondition', 'The subscription record is missing.');
+      const subRef = db.collection('subscriptions').doc(resolvedSubId);
       const subSnap = await transaction.get(subRef);
-      if (!subSnap.exists) fail('not-found', 'The subscription record is missing.');
-      const subscription = subSnap.data();
-      if (subscription.userId !== payment.userId) fail('failed-precondition', 'Subscription ownership does not match the payment.');
-      const termStart = subscription.expiresAt && subscription.expiresAt.toDate
+      const subscription = subSnap.exists ? subSnap.data() : null;
+      if (subscription && subscription.userId && subscription.userId !== payment.userId) {
+        fail('failed-precondition', 'Subscription ownership does not match the payment.');
+      }
+      if (!subscription && !payment.planId) {
+        fail('not-found', 'The subscription record is missing.');
+      }
+      const termStart = subscription && subscription.expiresAt && subscription.expiresAt.toDate
         ? subscription.expiresAt.toDate()
-        : (subscription.expiresAt ? new Date(subscription.expiresAt) : null);
-      const start = termStart && termStart.getTime() > now.getTime() ? termStart : now;
-      const months = Number(payment.durationMonths || payment.planSnapshot && payment.planSnapshot.durationMonths || 1) || 1;
+        : (subscription && subscription.expiresAt ? new Date(subscription.expiresAt) : null);
+      const start = termStart && !isNaN(termStart.getTime()) && termStart.getTime() > now.getTime() ? termStart : now;
+      const months = Number(payment.durationMonths || (payment.planSnapshot && payment.planSnapshot.durationMonths) || (subscription && subscription.durationMonths) || 1) || 1;
       const expires = addMonths(start, months);
-      const programMonths = Number(payment.programMonths || payment.planSnapshot && payment.planSnapshot.programMonths || 12) || 12;
+      const programMonths = Number(payment.programMonths || (payment.planSnapshot && payment.planSnapshot.programMonths) || (subscription && subscription.programMonths) || 12) || 12;
       const programExpires = addMonths(now, programMonths);
 
-      transaction.update(subRef, {
+      transaction.set(subRef, {
+        userId: payment.userId,
+        userName: (subscription && subscription.userName) || payment.userName || 'Member',
+        userEmail: (subscription && subscription.userEmail) || payment.userEmail || '',
+        planId: (subscription && subscription.planId) || payment.planId || '',
+        planName: (subscription && subscription.planName) || payment.planName || '',
+        program: (subscription && subscription.program) || payment.program || '',
+        claimType: (subscription && subscription.claimType) || payment.claimType || payment.program || '',
+        tier: (subscription && subscription.tier) || payment.tier || '',
+        amount: (subscription && subscription.amount != null) ? subscription.amount : payment.amount,
+        currency: (subscription && subscription.currency) || payment.currency || CURRENCY,
+        billingPeriod: (subscription && subscription.billingPeriod) || payment.billingPeriod || 'monthly',
+        durationMonths: months,
+        programMonths: programMonths,
         status: 'active',
         paymentVerified: true,
         paymentRef: payment.reference,
         pendingPaymentRef: '',
-        startDate: subscription.startDate || now,
+        lastPaymentStatus: 'approved',
+        lastRejectionReason: '',
+        autoRenew: true,
+        cancelAtPeriodEnd: false,
+        startDate: (subscription && subscription.startDate) || now,
         activatedAt: now,
         expiresAt: expires,
         renewalDate: expires,
-        programExpiresAt: subscription.programExpiresAt || programExpires,
+        programExpiresAt: (subscription && subscription.programExpiresAt) || programExpires,
         lastPaymentAmount: payment.amount,
         lastPaymentAt: now,
         verifiedBy: adminActor.email || adminUid,
         verificationNote: note,
+        createdAt: (subscription && subscription.createdAt) || now,
         updatedAt: now
-      });
+      }, { merge: true });
       outcome = {
         reference,
         status: 'active',
-        subscriptionId: payment.subscriptionId,
+        subscriptionId: resolvedSubId,
         startsAt: now.toISOString(),
         expiresAt: expires.toISOString()
       };
@@ -947,7 +971,8 @@ async function approvePayment(data, context) {
       actorUid: adminUid,
       actorEmail: adminActor.email || '',
       actorRole: 'admin',
-      note
+      note,
+      createdAt: now
     });
   });
 
@@ -1025,7 +1050,7 @@ async function confirmProviderPayment(data, context) {
         });
       }
       if (payment.subscriptionId) {
-        transaction.update(db.collection('subscriptions').doc(payment.subscriptionId), {
+        transaction.set(db.collection('subscriptions').doc(payment.subscriptionId), {
           status: 'failed', lastPaymentStatus: 'failed', pendingPaymentRef: '', updatedAt: now
         }, { merge: true });
       }
@@ -1075,29 +1100,60 @@ async function confirmProviderPayment(data, context) {
       }
       outcome = { reference, status: 'approved', balance: newBalance, walletTransactionId: payment.walletTransactionId || '' };
     } else if (payment.kind === 'subscription') {
-      if (!payment.subscriptionId) fail('failed-precondition', 'The subscription record is missing.');
-      const subRef = db.collection('subscriptions').doc(payment.subscriptionId);
+      const resolvedSubId = payment.subscriptionId ||
+        (payment.planId ? subscriptionId(payment.userId, payment.planId) : '');
+      if (!resolvedSubId) fail('failed-precondition', 'The subscription record is missing.');
+      const subRef = db.collection('subscriptions').doc(resolvedSubId);
       const subSnap = await transaction.get(subRef);
-      if (!subSnap.exists) fail('not-found', 'The subscription record is missing.');
-      const subscription = subSnap.data();
-      if (subscription.userId !== payment.userId) fail('failed-precondition', 'Subscription ownership does not match the payment.');
-      const months = Number(payment.durationMonths || payment.planSnapshot && payment.planSnapshot.durationMonths || 1) || 1;
-      const expires = addMonths(now, months);
-      transaction.update(subRef, {
+      const subscription = subSnap.exists ? subSnap.data() : null;
+      if (subscription && subscription.userId && subscription.userId !== payment.userId) {
+        fail('failed-precondition', 'Subscription ownership does not match the payment.');
+      }
+      if (!subscription && !payment.planId) {
+        fail('not-found', 'The subscription record is missing.');
+      }
+      const termStart = subscription && subscription.expiresAt && subscription.expiresAt.toDate
+        ? subscription.expiresAt.toDate()
+        : (subscription && subscription.expiresAt ? new Date(subscription.expiresAt) : null);
+      const start = termStart && !isNaN(termStart.getTime()) && termStart.getTime() > now.getTime() ? termStart : now;
+      const months = Number(payment.durationMonths || (payment.planSnapshot && payment.planSnapshot.durationMonths) || (subscription && subscription.durationMonths) || 1) || 1;
+      const expires = addMonths(start, months);
+      const programMonths = Number(payment.programMonths || (payment.planSnapshot && payment.planSnapshot.programMonths) || (subscription && subscription.programMonths) || 12) || 12;
+      const programExpires = addMonths(now, programMonths);
+      transaction.set(subRef, {
+        userId: payment.userId,
+        userName: (subscription && subscription.userName) || payment.userName || 'Member',
+        userEmail: (subscription && subscription.userEmail) || payment.userEmail || '',
+        planId: (subscription && subscription.planId) || payment.planId || '',
+        planName: (subscription && subscription.planName) || payment.planName || '',
+        program: (subscription && subscription.program) || payment.program || '',
+        claimType: (subscription && subscription.claimType) || payment.claimType || payment.program || '',
+        tier: (subscription && subscription.tier) || payment.tier || '',
+        amount: (subscription && subscription.amount != null) ? subscription.amount : payment.amount,
+        currency: (subscription && subscription.currency) || payment.currency || CURRENCY,
+        billingPeriod: (subscription && subscription.billingPeriod) || payment.billingPeriod || 'monthly',
+        durationMonths: months,
+        programMonths: programMonths,
         status: 'active',
         paymentVerified: true,
         paymentRef: reference,
         pendingPaymentRef: '',
-        startDate: subscription.startDate || now,
+        lastPaymentStatus: 'approved',
+        lastRejectionReason: '',
+        autoRenew: true,
+        cancelAtPeriodEnd: false,
+        startDate: (subscription && subscription.startDate) || now,
         activatedAt: now,
         expiresAt: expires,
         renewalDate: expires,
+        programExpiresAt: (subscription && subscription.programExpiresAt) || programExpires,
         lastPaymentAmount: payment.amount,
         lastPaymentAt: now,
         verifiedBy,
+        createdAt: (subscription && subscription.createdAt) || now,
         updatedAt: now
       }, { merge: true });
-      outcome = { reference, status: 'active', subscriptionId: payment.subscriptionId, expiresAt: expires.toISOString() };
+      outcome = { reference, status: 'active', subscriptionId: resolvedSubId, expiresAt: expires.toISOString() };
     } else {
       fail('failed-precondition', 'Unknown payment type.');
     }
@@ -1203,7 +1259,8 @@ async function rejectPayment(data, context) {
       actorUid: adminUid,
       actorEmail: adminActor.email || '',
       actorRole: 'admin',
-      note: reason
+      note: reason,
+      createdAt: now
     });
   });
 
@@ -1342,6 +1399,173 @@ async function resumeSubscription(data, context) {
     at: now
   });
   return { subscriptionId: subscriptionIdValue, status: 'active', cancelAtPeriodEnd: false };
+}
+
+async function activateSubscription(data, context) {
+  const adminUid = await requireAdmin(context);
+  const adminActor = actor(context);
+  if (data.confirmed !== true) {
+    fail('failed-precondition', 'Confirm that payment has been verified before activating this plan.');
+  }
+  const db = admin.firestore();
+  const note = text(data.note, 500) || 'Verified and activated by administrator';
+  const requestedPaymentRef = text(data.paymentReference || data.reference, 80).toUpperCase();
+  let subId = text(data.subscriptionId, 160);
+  const requestedUserId = text(data.userId, 128);
+  const requestedPlanId = text(data.planId, 80).toLowerCase();
+
+  if (!subId && (!requestedUserId || !requestedPlanId)) {
+    fail('invalid-argument', 'Choose a subscription or a member and support plan to activate.');
+  }
+
+  let loadedPlan = null;
+  if (requestedPlanId) {
+    loadedPlan = await loadPlan(requestedPlanId, { create: true });
+    if (!subId) subId = subscriptionId(requestedUserId, loadedPlan.id);
+  }
+
+  let loadedUser = null;
+  if (requestedUserId && !subId.includes('__')) {
+    const [userSnap, memberSnap] = await Promise.all([
+      db.collection('users').doc(requestedUserId).get(),
+      db.collection('memberships').doc(requestedUserId).get()
+    ]);
+    const u = userSnap.exists ? userSnap.data() : {};
+    const m = memberSnap.exists ? memberSnap.data() : {};
+    if (m.status && m.status !== 'approved') {
+      fail('failed-precondition', 'The member’s membership must be approved before activating a support plan.');
+    }
+    loadedUser = {
+      userName: text(u.fullName || m.fullName || u.email || m.email || 'Member', 140),
+      userEmail: text(u.email || m.email || '', 180)
+    };
+  }
+
+  const subRef = db.collection('subscriptions').doc(subId);
+  const auditRef = db.collection('billingAudit').doc();
+  const now = new Date();
+  let outcome = null;
+
+  await db.runTransaction(async (transaction) => {
+    const subSnap = await transaction.get(subRef);
+    const existing = subSnap.exists ? subSnap.data() : null;
+    if (!existing && !loadedPlan) {
+      fail('not-found', 'That subscription was not found.');
+    }
+    const targetUserId = (existing && existing.userId) || requestedUserId;
+    const targetPlanId = (existing && existing.planId) || (loadedPlan && loadedPlan.id) || '';
+    if (!targetUserId || !targetPlanId) {
+      fail('failed-precondition', 'The subscription is missing a member or plan reference.');
+    }
+    const payRefId = requestedPaymentRef || (existing && text(existing.pendingPaymentRef, 80).toUpperCase()) || '';
+    const payRef = payRefId ? db.collection('paymentRequests').doc(payRefId) : null;
+    const paySnap = payRef ? await transaction.get(payRef) : null;
+    const payment = paySnap && paySnap.exists ? paySnap.data() : null;
+    if (payment && payment.userId && payment.userId !== targetUserId) {
+      fail('failed-precondition', 'Payment ownership does not match this subscription.');
+    }
+
+    const termStart = existing && existing.expiresAt && existing.expiresAt.toDate
+      ? existing.expiresAt.toDate()
+      : (existing && existing.expiresAt ? new Date(existing.expiresAt) : null);
+    const start = termStart && !isNaN(termStart.getTime()) && termStart.getTime() > now.getTime() ? termStart : now;
+    const months = Number(
+      (loadedPlan && loadedPlan.durationMonths) ||
+      (existing && existing.durationMonths) ||
+      (payment && payment.durationMonths) || 1
+    ) || 1;
+    const expires = addMonths(start, months);
+    const programMonths = Number(
+      (loadedPlan && loadedPlan.programMonths) ||
+      (existing && existing.programMonths) ||
+      (payment && payment.programMonths) || 12
+    ) || 12;
+    const programExpires = addMonths(now, programMonths);
+
+    const amountValue = Number(
+      (loadedPlan && loadedPlan.price) ||
+      (existing && existing.amount) ||
+      (payment && payment.amount) || 0
+    );
+    const planName = (loadedPlan && loadedPlan.name) || (existing && existing.planName) || targetPlanId;
+    const program = (loadedPlan && loadedPlan.program) || (existing && existing.program) || 'Support';
+    const claimType = (loadedPlan && (loadedPlan.claimType || loadedPlan.program)) || (existing && existing.claimType) || program;
+    const tier = (loadedPlan && loadedPlan.tier) || (existing && existing.tier) || '';
+    const billingPeriod = (loadedPlan && loadedPlan.billingPeriod) || (existing && existing.billingPeriod) || 'monthly';
+
+    transaction.set(subRef, {
+      userId: targetUserId,
+      userName: (existing && existing.userName) || (loadedUser && loadedUser.userName) || (payment && payment.userName) || 'Member',
+      userEmail: (existing && existing.userEmail) || (loadedUser && loadedUser.userEmail) || (payment && payment.userEmail) || '',
+      planId: targetPlanId,
+      planName,
+      program,
+      claimType,
+      tier,
+      amount: amountValue,
+      currency: CURRENCY,
+      billingPeriod,
+      durationMonths: months,
+      programMonths,
+      status: 'active',
+      paymentVerified: true,
+      paymentRef: payRefId || (existing && existing.paymentRef) || '',
+      pendingPaymentRef: '',
+      lastPaymentStatus: 'approved',
+      lastRejectionReason: '',
+      autoRenew: true,
+      cancelAtPeriodEnd: false,
+      startDate: (existing && existing.startDate) || now,
+      activatedAt: now,
+      expiresAt: expires,
+      renewalDate: expires,
+      programExpiresAt: (existing && existing.programExpiresAt) || programExpires,
+      lastPaymentAmount: amountValue,
+      lastPaymentAt: now,
+      verifiedBy: adminActor.email || adminUid,
+      verificationNote: note,
+      createdAt: (existing && existing.createdAt) || now,
+      updatedAt: now
+    }, { merge: true });
+
+    if (payment && ['pending_payment', 'pending_verification'].includes(payment.status)) {
+      transaction.update(payRef, {
+        status: 'approved',
+        approvedAt: now,
+        approvedBy: adminActor.email || adminUid,
+        verifiedByUid: adminUid,
+        verificationNote: note,
+        updatedAt: now
+      });
+    }
+
+    transaction.create(auditRef, {
+      action: 'subscription_activated',
+      paymentRef: payRefId || '',
+      subscriptionId: subId,
+      planId: targetPlanId,
+      planName,
+      userId: targetUserId,
+      amount: amountValue,
+      currency: CURRENCY,
+      status: 'active',
+      actorUid: adminUid,
+      actorEmail: adminActor.email || '',
+      actorRole: 'admin',
+      note,
+      createdAt: now
+    });
+
+    outcome = {
+      subscriptionId: subId,
+      status: 'active',
+      paymentRef: payRefId || '',
+      startsAt: now.toISOString(),
+      expiresAt: expires.toISOString()
+    };
+  });
+
+  return outcome || { subscriptionId: subId, status: 'active' };
 }
 
 
@@ -1967,6 +2191,8 @@ async function routeBilling(data, context) {
       return cancelSubscription(payload, context);
     case 'subscriptions.resume':
       return resumeSubscription(payload, context);
+    case 'subscriptions.activate':
+      return activateSubscription(payload, context);
     case 'subscriptions.expire': {
       await requireAdmin(context);
       return { expired: await expireSubscriptions() };

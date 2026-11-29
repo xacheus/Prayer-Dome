@@ -458,3 +458,55 @@ test('support and admin pages no longer call a Google Cloud Function for money',
   const files = fs.readdirSync(path.join(ROOT, 'api')).filter((name) => name.endsWith('.js'));
   assert.ok(files.length <= 12, 'Vercel Hobby deployments allow 12 serverless functions');
 });
+
+test('subscription plan checkout, receipt approval and admin activation work end to end', async () => {
+  const created = await call('checkout.create', {
+    kind: 'subscription', planId: 'education-bronze', methodId: 'momo', idempotencyKey: 'sub-lifecycle-1'
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const reference = created.body.reference;
+  const subId = created.body.subscriptionId;
+  assert.equal(db.get('subscriptions/' + subId).status, 'pending_payment');
+
+  const ev = await call('checkout.evidence', {
+    reference, evidencePath: 'billingEvidence/member-1/sub-receipt.png', evidenceName: 'sub-receipt.png'
+  });
+  assert.equal(ev.status, 200);
+  assert.equal(db.get('subscriptions/' + subId).status, 'pending_verification');
+
+  const memberActivate = await call('subscriptions.activate', {
+    subscriptionId: subId, confirmed: true
+  }, 'member-token-000000000000000000000000');
+  assert.equal(memberActivate.status, 403, 'members must never activate plans');
+
+  const approved = await call('payment.approve', {
+    reference, confirmed: true, note: 'Verified bank transfer'
+  }, 'admin-token-0000000000000000000000000');
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal(approved.body.status, 'active');
+  const activeSub = db.get('subscriptions/' + subId);
+  assert.equal(activeSub.status, 'active');
+  assert.equal(activeSub.paymentVerified, true);
+  assert.equal(activeSub.cancelAtPeriodEnd, false);
+
+  const auditEntries = Array.from(db.documents.entries())
+    .filter(([k, v]) => k.startsWith('billingAudit/') && v.paymentRef === reference && v.action === 'payment_approved');
+  assert.equal(auditEntries.length, 1);
+  assert.ok(auditEntries[0][1].createdAt, 'payment_approved audit must include createdAt');
+
+  // Direct admin activation on another plan (including pending checkout settlement)
+  const pendingSub = await call('checkout.create', {
+    kind: 'subscription', planId: 'business-bronze', methodId: 'momo', idempotencyKey: 'sub-lifecycle-2'
+  });
+  assert.equal(pendingSub.status, 200);
+  const direct = await call('subscriptions.activate', {
+    subscriptionId: pendingSub.body.subscriptionId,
+    paymentReference: pendingSub.body.reference,
+    confirmed: true,
+    note: 'Verified office cash payment'
+  }, 'admin-token-0000000000000000000000000');
+  assert.equal(direct.status, 200, JSON.stringify(direct.body));
+  assert.equal(direct.body.status, 'active');
+  assert.equal(db.get('subscriptions/' + pendingSub.body.subscriptionId).status, 'active');
+  assert.equal(db.get('paymentRequests/' + pendingSub.body.reference).status, 'approved');
+});

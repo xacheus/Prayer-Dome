@@ -2848,6 +2848,7 @@
                 <div class="page-title">
                     <span><i class="pd-i pd-i-refresh-cw"></i> Subscriptions</span>
                     <div class="admin-actions-row">
+                        <button class="btn btn-primary" type="button" onclick="openActivateSubscriptionModal()"><i class="pd-i pd-i-shield-check"></i> Activate member plan</button>
                         <button class="btn btn-outline" type="button" onclick="loadSubscriptions()"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
                         <button class="btn btn-outline" type="button" onclick="expireSubscriptionsNow()"><i class="pd-i pd-i-clock"></i> Expire overdue</button>
                     </div>
@@ -7122,15 +7123,15 @@ window.toggleDarkMode = function() {
             if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="pd-i pd-i-loader-circle pd-i-spin"></i> Saving…'; }
             try {
                 const publicDoc = PDTeam.toPublicDoc(record);
-                // Strip any legacy private field from the public document.
-                publicDoc.email = deleteField();
-                publicDoc.phone = deleteField();
                 publicDoc.updatedAt = serverTimestamp();
                 const contactDoc = Object.assign(PDTeam.toContactDoc(record), { updatedAt: serverTimestamp() });
 
                 const batch = writeBatch(db);
                 let memberId = adminTeamEditingId;
                 if (memberId) {
+                    // Strip any legacy private field from an existing public document.
+                    publicDoc.email = deleteField();
+                    publicDoc.phone = deleteField();
                     batch.set(doc(db, 'teamMembers', memberId), publicDoc, { merge: true });
                 } else {
                     memberId = doc(collection(db, 'teamMembers')).id;
@@ -7156,7 +7157,12 @@ window.toggleDarkMode = function() {
                     ? 'Your account does not have permission to manage the team.'
                     : 'Could not save right now. Check your connection and try again.');
             } finally {
-                if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="pd-i pd-i-save"></i> Save changes'; }
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = adminTeamEditingId
+                        ? '<i class="pd-i pd-i-save"></i> Save changes'
+                        : '<i class="pd-i pd-i-save"></i> Add member';
+                }
             }
         };
 
@@ -9714,6 +9720,39 @@ window.toggleDarkMode = function() {
             <div class="modal-footer">
                 <button class="btn btn-outline" onclick="closeModal('modalPlanEditor')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveSupportPlan()"><i class="pd-i pd-i-save"></i> Save plan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTIVATE MEMBER PLAN MODAL -->
+    <div id="modalActivateSubscription" class="modal-overlay">
+        <div class="modal-card" style="max-width:560px;">
+            <div class="modal-header"><h2><i class="pd-i pd-i-shield-check"></i> Activate Member Plan</h2><button class="modal-close" onclick="closeModal('modalActivateSubscription')" aria-label="Close"><i class="pd-i pd-i-x"></i></button></div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Approved Member</label>
+                    <select id="activateSubMember" class="form-control"><option value="">Loading members…</option></select>
+                </div>
+                <div class="form-group">
+                    <label>Support Plan</label>
+                    <select id="activateSubPlan" class="form-control"><option value="">Loading plans…</option></select>
+                </div>
+                <div class="form-group">
+                    <label>Payment Reference (optional)</label>
+                    <input id="activateSubPaymentRef" class="form-control" maxlength="80" placeholder="e.g. PD-SUB-... or receipt reference">
+                </div>
+                <div class="form-group">
+                    <label>Verification Note</label>
+                    <textarea id="activateSubNote" class="form-control" rows="2" maxlength="500" placeholder="e.g. Verified bank / Mobile Money receipt at ministry office"></textarea>
+                </div>
+                <label style="display:flex;gap:10px;align-items:flex-start;font-size:.8rem;line-height:1.5;font-weight:700;">
+                    <input id="activateSubConfirmed" type="checkbox" style="width:18px;height:18px;margin-top:2px;">
+                    I confirm this payment has been verified against the ministry account and the plan should be activated.
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeModal('modalActivateSubscription')">Cancel</button>
+                <button class="btn btn-primary" onclick="submitActivateSubscriptionModal()"><i class="pd-i pd-i-shield-check"></i> Activate plan</button>
             </div>
         </div>
     </div>
