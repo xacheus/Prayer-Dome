@@ -453,6 +453,7 @@
             align-items: center;
             flex: 1;
             min-height: 0;
+            overflow: hidden;
         }
         /* A portrait frame, not a stretched column: the photograph keeps its
            natural 3:4 window and object-fit:cover crops the edges, never the
@@ -482,7 +483,7 @@
             letter-spacing: .12em;
             text-transform: uppercase;
             opacity: .72;
-            line-height: 1.2;
+            line-height: 1.15;
         }
         .cr80-name {
             font-size: clamp(.8rem, 3.9cqi, 1.24rem);
@@ -501,7 +502,7 @@
             font-weight: 800;
             letter-spacing: .06em;
             color: #f6df8a;
-            line-height: 1.25;
+            line-height: 1.2;
             overflow-wrap: normal;
             word-break: normal;
             display: flex;
@@ -546,20 +547,20 @@
         .cr80-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 3px clamp(6px, 2cqi, 11px);
-            margin-top: 3px;
+            gap: 2px clamp(6px, 2cqi, 11px);
+            margin-top: 2px;
             background: rgba(255, 255, 255, .08);
             border: 1px solid rgba(255, 255, 255, .14);
             border-radius: 7px;
-            padding: clamp(4px, 1.5cqi, 7px);
+            padding: clamp(4px, 1.3cqi, 7px);
         }
-        .cr80-grid > div { min-width: 0; }
+        .cr80-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 0; line-height: 1.15; }
         .cr80-grid .cr80-wide { grid-column: 1 / -1; }
         .cr80-grid span:last-child {
             display: block;
-            font-size: clamp(.48rem, 2cqi, .66rem);
+            font-size: clamp(.46rem, 1.95cqi, .65rem);
             font-weight: 700;
-            line-height: 1.28;
+            line-height: 1.22;
             overflow-wrap: break-word;
             word-break: normal;
             hyphens: manual;
@@ -572,6 +573,7 @@
             gap: 6px;
             flex-wrap: nowrap;
             min-width: 0;
+            flex: 0 0 auto;
             border-top: 1px solid rgba(246, 223, 138, .3);
             padding-top: 3px;
             font-size: clamp(.34rem, 1.35cqi, .47rem);
@@ -602,7 +604,7 @@
         .cr80-back::before { border-color: rgba(10, 77, 155, .18); }
         .cr80-back::after { color: rgba(10, 77, 155, .06); }
         .cr80-back .cr80-org { color: #07244d; }
-        .cr80-back .cr80-sub { color: #5b6b82; opacity: 1; }
+        .cr80-back .cr80-sub { color: #5b6b82; opacity: 1; font-size: clamp(.34rem, 1.38cqi, .5rem); line-height: 1.18; }
         .cr80-back .cr80-kind { color: #8a6d1a; border-color: rgba(212, 175, 55, .6); background: rgba(212, 175, 55, .12); letter-spacing: .06em; }
         .cr80-back-body {
             display: grid;
@@ -610,6 +612,7 @@
             gap: clamp(7px, 2.1cqi, 13px);
             flex: 1;
             min-height: 0;
+            overflow: hidden;
             align-items: center;
         }
         .cr80-qr {
@@ -632,9 +635,10 @@
         .cr80-qr svg { shape-rendering: crispEdges; }
         .cr80-qr small { font-size: clamp(.3rem, 1.2cqi, .42rem); color: #5b6b82; letter-spacing: .04em; text-transform: uppercase; line-height: 1.15; }
         .cr80-qr-fallback { font-size: .38rem; color: #5b6b82; word-break: normal; overflow-wrap: break-word; line-height: 1.25; padding: 3px; }
-        .cr80-back-info { display: grid; gap: 2px; align-content: center; min-width: 0; }
-        .cr80-back-info .cr80-label { color: #5b6b82; opacity: 1; }
-        .cr80-back-info strong { font-size: clamp(.46rem, 1.9cqi, .64rem); line-height: 1.22; font-weight: 700; overflow-wrap: break-word; word-break: normal; }
+        .cr80-back-info { display: flex; flex-direction: column; justify-content: center; gap: clamp(2px, .7cqi, 4px); min-width: 0; }
+        .cr80-back-info > div { display: flex; flex-direction: column; gap: 0; min-width: 0; line-height: 1.14; }
+        .cr80-back-info .cr80-label { color: #5b6b82; opacity: 1; font-size: clamp(.33rem, 1.32cqi, .46rem); line-height: 1.1; }
+        .cr80-back-info strong { display: block; font-size: clamp(.44rem, 1.85cqi, .64rem); line-height: 1.18; font-weight: 700; overflow-wrap: break-word; word-break: normal; }
         .cr80-sign { display: flex; flex-direction: column; justify-content: flex-end; text-align: center; min-width: 0; overflow: hidden; padding-bottom: 2px; }
         .cr80-sign img { max-height: clamp(20px, 7.5cqi, 34px); max-width: 100%; object-fit: contain; margin: 0 auto 1px; }
         .cr80-sign-line { border-top: 1px solid #10233f; margin: 2px 2px 3px; flex: 0 0 auto; }
@@ -810,25 +814,119 @@
             /* Keep a 320 px phone card inside its true CR80 ratio without
                clipping the six fields or the signature block. Print uses the
                physical 85.6 mm size and must not inherit these reductions. */
-            .cr80-grid, .cr80-grid-6 { gap: 1px 4px; padding: 3px; }
-            .cr80-label { font-size: clamp(.32rem, 1.5vw, .42rem); }
-            .cr80-grid span:last-child { font-size: clamp(.4rem, 2vw, .5rem); line-height: 1.18; }
-            .cr80-name { font-size: clamp(.7rem, 4.2vw, .9rem); }
-            .cr80-id { font-size: clamp(.5rem, 2.7vw, .62rem); }
-            .cr80-foot { font-size: clamp(.31rem, 1.5vw, .4rem); }
-            .cr80-back-info strong { font-size: clamp(.42rem, 2vw, .54rem); line-height: 1.18; }
-            .cr80-sign .cr80-sign-name { font-size: clamp(.4rem, 1.9vw, .5rem); }
-            .cr80-sign small { font-size: clamp(.28rem, 1.3vw, .36rem); }
+            .cr80-grid, .cr80-grid-6 { gap: 1px 4px; padding: 3px 4px; }
+            .cr80-label { font-size: clamp(.3rem, 1.45vw, .4rem); }
+            .cr80-grid span:last-child { font-size: clamp(.38rem, 1.95vw, .48rem); line-height: 1.14; }
+            .cr80-name { font-size: clamp(.68rem, 4vw, .88rem); }
+            .cr80-id { font-size: clamp(.48rem, 2.5vw, .6rem); }
+            .cr80-foot { font-size: clamp(.3rem, 1.45vw, .38rem); }
+            .cr80-back-info strong { font-size: clamp(.4rem, 1.95vw, .52rem); line-height: 1.14; }
+            .cr80-sign .cr80-sign-name { font-size: clamp(.38rem, 1.85vw, .48rem); }
+            .cr80-sign small { font-size: clamp(.27rem, 1.25vw, .35rem); }
         }
         @media (max-width: 600px) {
             .cr80-card { width: 100%; border-radius: 12px; }
             .cr80-main { grid-template-columns: clamp(54px, 18cqi, 68px) minmax(0, 1fr); }
             .cr80-back-body { grid-template-columns: clamp(48px, 16cqi, 58px) minmax(0, 1fr) minmax(88px, 33%); }
-            .cr80-grid, .cr80-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 5px; }
-            .cr80-grid span:last-child { font-size: clamp(.44rem, 2.5vw, .58rem); }
-            .cr80-name { font-size: clamp(.76rem, 4.5vw, 1rem); }
+            .cr80-grid, .cr80-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 5px; }
+            .cr80-grid span:last-child { font-size: clamp(.43rem, 2.4vw, .56rem); }
+            .cr80-name { font-size: clamp(.74rem, 4.3vw, .96rem); }
             .cr80-foot { gap: 4px; }
         }
+
+        /* ---- Fixed pixel-locked CR80 export template (642 × 405 px -> 4× = 2568 × 1620 px) ----
+           Used offscreen during PNG/PDF download so mobile viewports, cqi
+           units, and inline-flex baseline quirks never move words out of place. */
+        .cr80-card.cr80-exporting {
+            width: 642px !important;
+            height: 405px !important;
+            max-width: none !important;
+            aspect-ratio: auto !important;
+            border-radius: 16px !important;
+            padding: 15px 18px 12px !important;
+            gap: 6px !important;
+            box-shadow: none !important;
+            container-type: normal !important;
+            box-sizing: border-box !important;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+        .cr80-card.cr80-exporting::before { inset: 6px !important; border-radius: 11px !important; }
+        .cr80-card.cr80-exporting .cr80-head { gap: 10px !important; align-items: flex-start !important; flex: 0 0 auto !important; }
+        .cr80-card.cr80-exporting .cr80-brand { gap: 10px !important; align-items: center !important; }
+        .cr80-card.cr80-exporting .cr80-logo { width: 36px !important; height: 36px !important; padding: 3px !important; border-radius: 7px !important; }
+        .cr80-card.cr80-exporting .cr80-org { font-size: 15px !important; line-height: 1.08 !important; letter-spacing: 1.4px !important; }
+        .cr80-card.cr80-exporting .cr80-sub { font-size: 8.4px !important; line-height: 1.2 !important; margin-top: 2px !important; letter-spacing: 0.7px !important; white-space: nowrap !important; }
+        .cr80-card.cr80-exporting .cr80-kind {
+            display: inline-block !important;
+            font-size: 8px !important;
+            line-height: 1.15 !important;
+            padding: 4px 10px 5px !important;
+            letter-spacing: 0.8px !important;
+        }
+        .cr80-card.cr80-exporting .cr80-main {
+            grid-template-columns: 112px minmax(0, 1fr) !important;
+            gap: 15px !important;
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+        }
+        .cr80-card.cr80-exporting .cr80-photo { width: 112px !important; height: 149px !important; aspect-ratio: auto !important; border-radius: 9px !important; }
+        .cr80-card.cr80-exporting .cr80-info { gap: 3px !important; }
+        .cr80-card.cr80-exporting .cr80-label { font-size: 7.5px !important; line-height: 1.15 !important; letter-spacing: 1px !important; margin: 0 !important; }
+        .cr80-card.cr80-exporting .cr80-name { font-size: 20.5px !important; line-height: 1.12 !important; margin: 1px 0 2px !important; }
+        .cr80-card.cr80-exporting .cr80-id { font-size: 13.5px !important; line-height: 1.2 !important; gap: 6px !important; }
+        .cr80-card.cr80-exporting .cr80-id-label { font-size: 7px !important; letter-spacing: 0.7px !important; }
+        .cr80-card.cr80-exporting .cr80-role {
+            display: inline-block !important;
+            margin: 3px 0 2px !important;
+            padding: 4px 9px 5px !important;
+            line-height: 1.15 !important;
+            border-radius: 5px !important;
+        }
+        .cr80-card.cr80-exporting .cr80-role .cr80-label { display: inline !important; font-size: 6.8px !important; margin-right: 6px !important; vertical-align: baseline !important; }
+        .cr80-card.cr80-exporting .cr80-role strong { display: inline !important; font-size: 10px !important; line-height: 1.15 !important; vertical-align: baseline !important; }
+        .cr80-card.cr80-exporting .cr80-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 5px 14px !important;
+            padding: 7px 10px !important;
+            margin-top: 3px !important;
+            border-radius: 8px !important;
+        }
+        .cr80-card.cr80-exporting .cr80-grid > div { display: block !important; line-height: 1.15 !important; }
+        .cr80-card.cr80-exporting .cr80-grid span:last-child { display: block !important; font-size: 10.5px !important; line-height: 1.2 !important; margin-top: 1px !important; }
+        .cr80-card.cr80-exporting .cr80-foot {
+            flex: 0 0 auto !important;
+            margin-top: auto !important;
+            padding-top: 5px !important;
+            font-size: 7.5px !important;
+            line-height: 1.2 !important;
+        }
+        .cr80-card.cr80-exporting .cr80-foot .status-badge {
+            display: inline-block !important;
+            font-size: 8px !important;
+            line-height: 1.15 !important;
+            padding: 3px 9px 4px !important;
+        }
+        .cr80-card.cr80-exporting .cr80-back-body {
+            grid-template-columns: 116px minmax(0, 1fr) 162px !important;
+            gap: 15px !important;
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            align-items: center !important;
+        }
+        .cr80-card.cr80-exporting .cr80-qr { padding: 6px !important; gap: 4px !important; border-radius: 8px !important; }
+        .cr80-card.cr80-exporting #idQr,
+        .cr80-card.cr80-exporting .cr80-qr > div { width: 102px !important; height: 102px !important; }
+        .cr80-card.cr80-exporting .cr80-qr small { font-size: 6.8px !important; line-height: 1.15 !important; }
+        .cr80-card.cr80-exporting .cr80-back-info { display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 6px !important; }
+        .cr80-card.cr80-exporting .cr80-back-info > div { display: block !important; line-height: 1.15 !important; }
+        .cr80-card.cr80-exporting .cr80-back-info .cr80-label { font-size: 7px !important; line-height: 1.15 !important; margin-bottom: 1px !important; }
+        .cr80-card.cr80-exporting .cr80-back-info strong { display: block !important; font-size: 10.5px !important; line-height: 1.2 !important; }
+        .cr80-card.cr80-exporting .cr80-sign { padding-bottom: 2px !important; }
+        .cr80-card.cr80-exporting .cr80-sign img { max-height: 44px !important; margin: 0 auto 2px !important; }
+        .cr80-card.cr80-exporting .cr80-sign-line { margin: 2px 4px 4px !important; }
+        .cr80-card.cr80-exporting .cr80-sign .cr80-sign-name { font-size: 9px !important; line-height: 1.18 !important; }
+        .cr80-card.cr80-exporting .cr80-sign small { font-size: 6.4px !important; line-height: 1.18 !important; }
+        .cr80-card.cr80-exporting .cr80-foot-back { font-size: 7.2px !important; line-height: 1.2 !important; }
     </style>
     <link rel="stylesheet" href="/assets/pd-brand.css">
     <script src="/assets/pd-motion.js" defer></script>
@@ -2898,23 +2996,55 @@
                 setTimeout(done, 4000);
             });
         }));
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        // Render at least 2568 px wide (the exact CR80 export width), even on
-        // a narrow phone where 4× of a 330 px card would be soft in print.
-        const box = node.getBoundingClientRect ? node.getBoundingClientRect() : { width: 560 };
-        const exportScale = Math.min(8, Math.max(4, 2568 / Math.max(1, box.width || 560)));
-        return html2canvas(node, {
-            useCORS: true,
-            allowTaint: false,
-            imageTimeout: 8000,
-            scale: exportScale,
-            backgroundColor: '#ffffff',
-            logging: false,
-            onclone: (doc) => {
-                const target = doc.getElementById(node.id) || doc.body;
-                if (window.PDIcons) PDIcons.inline(target);
-            }
-        });
+
+        // Render an offscreen fixed 642 × 405 px CR80 template at 4× scale
+        // (2568 × 1620 px) so mobile media queries, cqi units, and browser
+        // font scaling never shift card text downward during download.
+        const stage = document.createElement('div');
+        stage.setAttribute('data-pd-export-stage', '1');
+        stage.style.cssText = 'position:fixed;left:0;top:0;width:642px;height:405px;margin:0;padding:0;overflow:hidden;background:#ffffff;opacity:0;pointer-events:none;z-index:-9999;';
+        const clone = node.cloneNode(true);
+        clone.classList.add('cr80-exporting');
+        if (window.PDIcons) PDIcons.inline(clone);
+        stage.appendChild(clone);
+        document.body.appendChild(stage);
+
+        try {
+            const cloneImages = Array.from(clone.querySelectorAll('img'));
+            await Promise.all(cloneImages.map((img) => {
+                if (img.complete && img.naturalWidth) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const done = () => resolve();
+                    img.addEventListener('load', done, { once: true });
+                    img.addEventListener('error', done, { once: true });
+                    setTimeout(done, 4000);
+                });
+            }));
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return await html2canvas(clone, {
+                useCORS: true,
+                allowTaint: false,
+                imageTimeout: 8000,
+                width: 642,
+                height: 405,
+                windowWidth: 1280,
+                windowHeight: 900,
+                scrollX: 0,
+                scrollY: 0,
+                scale: 4,
+                backgroundColor: '#ffffff',
+                logging: false,
+                onclone: (doc) => {
+                    const clonedStage = doc.querySelector('[data-pd-export-stage]');
+                    if (clonedStage) {
+                        clonedStage.style.opacity = '1';
+                        clonedStage.style.zIndex = '9999';
+                    }
+                }
+            });
+        } finally {
+            stage.remove();
+        }
     }
 
     function downloadDataUrl(dataUrl, filename) {
