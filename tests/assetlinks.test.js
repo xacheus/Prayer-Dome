@@ -96,12 +96,14 @@ function serve(handler) {
     JSON.stringify(shipped.targets.map((target) => target.package)));
   t('it has no SHA-1 fingerprints in sha256_cert_fingerprints',
     shipped.targets.every((target) => target.fingerprints.every((entry) => entry.bytes === 32)));
-  t('it keeps the legacy Median listing instead of dropping installed installs',
-    shipped.targets.some((target) => target.package === 'co.median.android.qdoxnjx' && target.kind === 'legacy'));
-  t('the app package statement carries the supplied SHA-256 fingerprints',
-    [SHA256_PRIMARY, SHA256_SECOND, SHA256_THIRD].every((fp) =>
-      shipped.targets.find((target) => target.package === 'net.prayerdome.app')
-        .fingerprints.some((entry) => entry.normalized === fp)));
+  t('it contains only the net.prayerdome.app statement (no legacy Median entry)',
+    shipped.targets.length === 1 && shipped.targets[0].package === 'net.prayerdome.app');
+  t('the app package statement carries only the Play app-signing SHA-256 fingerprint',
+    (() => {
+      const target = shipped.targets.find((entry) => entry.package === 'net.prayerdome.app');
+      return Boolean(target) && target.fingerprints.length === 1 &&
+        target.fingerprints[0].normalized === SHA256_PRIMARY;
+    })());
 
   /* ------------------------------------------------------- validation rules */
   const options = { appPackages: ['net.prayerdome.app'], legacyPackages: links.LEGACY_PACKAGES };
@@ -258,7 +260,7 @@ function serve(handler) {
   const json = run(['--json']);
   const parsed = JSON.parse(json.stdout);
   t('the CLI emits a machine-readable report',
-    json.status === 0 && parsed.ok === true && parsed.local.targets.length >= 2);
+    json.status === 0 && parsed.ok === true && parsed.local.targets.length === 1);
   t('a missing file is reported, not thrown',
     run(['--file', path.join(ROOT, 'does-not-exist.json')]).status === 1);
   t('an unknown option is a usage error (exit 2)', run(['--nope']).status === 2);
