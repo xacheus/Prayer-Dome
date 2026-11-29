@@ -50,6 +50,14 @@
       "destination": "/api/system?op=pastor"
     },
     {
+      "source": "/api/verify",
+      "destination": "/api/system?op=verify"
+    },
+    {
+      "source": "/verify",
+      "destination": "/verify.html"
+    },
+    {
       "source": "/pastor-portal",
       "destination": "/pastor-portal.html"
     },

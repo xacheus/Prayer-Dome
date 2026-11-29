@@ -1451,6 +1451,34 @@
     const ensureMyCardCall = httpsCallable(getFunctions(app, 'us-central1'), 'ensureMyCard');
     const reserveMembershipNumberCall = httpsCallable(getFunctions(app, 'us-central1'), 'reserveMembershipNumber');
 
+    async function callVerificationServer(action, body) {
+        if (currentUser && typeof currentUser.getIdToken === 'function') {
+            try {
+                const idToken = await currentUser.getIdToken();
+                const res = await fetch('/api/verify', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        Authorization: 'Bearer ' + idToken
+                    },
+                    body: JSON.stringify(Object.assign({ action }, body || {})),
+                    cache: 'no-store'
+                });
+                const ct = String(res.headers.get('content-type') || '').toLowerCase();
+                if (res.ok && ct.includes('application/json')) {
+                    const data = await res.json();
+                    if (data && data.ok !== false) return { data };
+                }
+            } catch (apiError) {
+                // Fall through to Firebase callable
+            }
+        }
+        return action === 'reserveMembershipNumber'
+            ? reserveMembershipNumberCall(body)
+            : ensureMyCardCall(body);
+    }
+
     /* The card template (church contact block + authorised signatory) is
        managed in Admin → Membership Cards. Cache it per device so the card
        renders with the ministry's current template, even offline. */
@@ -2120,7 +2148,7 @@
 
     async function allocateMembershipNumber() {
         try {
-            const response = await reserveMembershipNumberCall();
+            const response = await callVerificationServer('reserveMembershipNumber');
             const reserved = response && response.data && response.data.membershipId;
             if (reserved && /^PD\d{4}\d{4,}$/.test(String(reserved))) return String(reserved);
             throw new Error('The server did not return a membership number.');
@@ -2687,7 +2715,7 @@
         let lastError = null;
         for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
-                const response = await ensureMyCardCall();
+                const response = await callVerificationServer('ensureMyCard');
                 const data = (response && response.data) || {};
                 const reference = data.verificationRef || (data.record && data.record.verificationRef) || '';
                 if (!reference) throw new Error('The verification reference was not returned.');

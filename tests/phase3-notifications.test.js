@@ -43,9 +43,11 @@ t('the full-colour launcher icon is still the large notification icon',
 t('every notification renderer uses the monochrome badge, not the launcher',
   !sw.includes("badge: '/assets/logo-192.png'") &&
   !app.includes("badge: '/assets/logo-192.png'") &&
-  app.includes("badge: '/assets/notification-badge-96.png'"));
-t('the native small icon is a white-on-transparent vector',
-  read('android/app/src/main/res/drawable/ic_notification.xml').includes('android:fillColor="#FFFFFFFF"'));
+  app.includes("badge: '/assets/notification-badge-96.png'") &&
+  read('assets/pd-verse-alerts.js').includes("var BADGE = '/assets/notification-badge-96.png'"));
+t('the native small icon is a white-on-transparent vector of the real Prayer Dome logo',
+  read('android/app/src/main/res/drawable/ic_notification.xml').includes('android:fillColor="#FFFFFFFF"') &&
+  read('android/app/src/main/res/drawable/ic_notification.xml').includes('real Prayer Dome logo'));
 t('the badge is available offline',
   sw.includes("'/assets/notification-badge-96.png'"));
 

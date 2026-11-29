@@ -234,6 +234,35 @@ const db = makeDb({
     assert.equal(_resolveState({ status: 'approved' }, null, NOW), 'active');
   });
 
+  // ---- Vercel /api/verify serverless handler parity ------------------------
+  const { createVerificationService } = require('../lib/verification-server');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  const verifyRewrite = (vercelCfg.rewrites || []).find((r) => r.source === '/api/verify');
+  assert.ok(verifyRewrite && verifyRewrite.destination === '/api/system?op=verify', '/api/verify rewrite exists');
+
+  await ta('Vercel verification service resolves both membership IDs, QR tokens, and pasted URLs', async () => {
+    const svc = createVerificationService({
+      db,
+      verifyToken: async () => ({ uid: 'uid-1' })
+    });
+    const byId = await svc.verifyMembership({ id: 'pd20260001' });
+    assert.equal(byId.state, 'active');
+    assert.equal(byId.record.membershipId, 'PD20260001');
+
+    const byToken = await svc.verifyMembership({ id: '  ' + TOKEN + '  ' });
+    assert.equal(byToken.state, 'active');
+    assert.equal(byToken.record.membershipId, 'PD20260001');
+
+    const byUrl = await svc.verifyMembership({ id: 'https://prayerdome.net/verify?ref=' + TOKEN });
+    assert.equal(byUrl.state, 'active');
+    assert.equal(byUrl.record.membershipId, 'PD20260001');
+
+    const unauthSvc = createVerificationService({ db });
+    await assert.rejects(() => unauthSvc.ensureMyCard(''), /Sign in required/);
+  });
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch((error) => {

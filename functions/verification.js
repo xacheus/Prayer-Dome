@@ -159,10 +159,10 @@ async function readCard(db, membershipId) {
 }
 
 async function findMemberById(db, membershipId) {
-  const snap = await db.collection('memberships').where('membershipId', '==', membershipId).limit(1).get();
+  const snap = await db.collection('memberships').where('membershipId', '==', membershipId).limit(5).get();
   if (snap.empty) return null;
-  const doc = snap.docs[0];
-  return Object.assign({ uid: doc.id }, doc.data());
+  const docs = snap.docs.map((doc) => Object.assign({ uid: doc.id }, doc.data()));
+  return docs.find((entry) => !String(entry.uid || '').startsWith('temp_')) || docs[0];
 }
 
 /**
@@ -217,9 +217,20 @@ async function resolveRequest(db, raw, isReference) {
 
 async function verifyMembershipHandler(data) {
   const payload = data && typeof data === 'object' ? data : {};
-  const isReference = payload.ref != null && payload.ref !== '';
-  const raw = isReference ? payload.ref : (payload.id || payload.membershipId || '');
-  if (!text(raw, 180)) {
+  let isReference = payload.ref != null && payload.ref !== '';
+  let raw = isReference ? payload.ref : (payload.id || payload.membershipId || '');
+  const trimmedRaw = String(raw || '').trim();
+  if (/^(https?:\/\/|\/verify\b)/i.test(trimmedRaw)) {
+    try {
+      const parsed = new URL(trimmedRaw, 'https://prayerdome.net');
+      const ref = parsed.searchParams.get('ref');
+      const id = parsed.searchParams.get('id');
+      if (ref) { raw = ref.trim(); isReference = true; }
+      else if (id) { raw = id.trim(); isReference = false; }
+    } catch (error) { /* keep raw */ }
+  }
+  const trimmed = String(raw || '').trim();
+  if (!text(trimmed, 180)) {
     return { state: 'invalid', record: null, checkedAt: new Date().toISOString() };
   }
   const db = admin.firestore();
@@ -228,8 +239,8 @@ async function verifyMembershipHandler(data) {
     // secure verification code into one field. Tokens are case-sensitive and
     // longer than a normal number, so try the exact token first before the
     // number normaliser upper-cases it.
-    if (!isReference && validToken(String(raw)) && !/^PD[0-9]/i.test(String(raw).trim())) {
-      const found = await readByToken(db, String(raw).trim());
+    if (!isReference && validToken(trimmed) && !/^PD[0-9]/i.test(trimmed)) {
+      const found = await readByToken(db, trimmed);
       if (found.card) {
         const id = normaliseId(found.card.membershipId || (found.pointer && found.pointer.membershipId));
         const member = id ? await memberForCard(db, found.card, id) : null;
@@ -237,7 +248,7 @@ async function verifyMembershipHandler(data) {
         return { state, record: publicRecord(found.card, member, state), checkedAt: new Date().toISOString() };
       }
     }
-    const result = await resolveRequest(db, raw, isReference);
+    const result = await resolveRequest(db, trimmed, isReference);
     return Object.assign(result, { checkedAt: new Date().toISOString() });
   } catch (error) {
     console.error('verifyMembership failed:', error);
