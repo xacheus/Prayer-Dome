@@ -296,6 +296,14 @@
       "keywords": "prayer dome membership verification, verify membership card, church id card check",
       "schema": "webpage",
       "noindex": true
+    },
+    "pastor-portal.html": {
+      "path": "/pastor-portal",
+      "title": "Pastor Portal | Prayer Dome",
+      "description": "Restricted ministry portal for administrator-authorised Prayer Dome pastors.",
+      "keywords": "prayer dome pastor portal, ministry leadership portal",
+      "schema": "webpage",
+      "noindex": true
     }
   }
 }

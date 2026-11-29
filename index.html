@@ -1066,7 +1066,7 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, query, orderBy, limit, getDocs, serverTimestamp, Timestamp, deleteDoc, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, query, orderBy, limit, getDocs, serverTimestamp, Timestamp, deleteDoc, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     
     // Import devotional system
@@ -1094,7 +1094,7 @@
     // Hand the Firestore bindings to the shared premium layer (pd-app.js)
     // so live status, notifications, banners, news and stats sync in real time.
     if (window.PDApp) {
-        PDApp.setFirestore({ db, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, getDocs, serverTimestamp, Timestamp, auth });
+        PDApp.setFirestore({ db, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, getDocs, onSnapshot, serverTimestamp, Timestamp, auth });
     }
 
     // Scheduled Daily Challenges (admin → Daily Challenges). Public reads are
@@ -1577,12 +1577,18 @@
         if (!window.PDApp || !PDApp.roles) return;
         // Paint from the remembered session, then let Firestore confirm it.
         applyLeadership(PDApp.roles.remembered(user) || 'none');
-        const role = await PDApp.roles.finance(user);
-        if (role === 'unknown') return; // unreachable Firestore keeps the remembered view
-        applyLeadership(role);
-        PDApp.roles.watch(user, (watched) => {
-            if (watched !== 'unknown') applyLeadership(watched);
-        });
+        if (PDApp.roles.rememberedPastor(user)) PDApp.roles.syncPastorNav(true);
+        const [role] = await Promise.all([
+            PDApp.roles.finance(user),
+            PDApp.roles.pastor(user)
+        ]);
+        if (role !== 'unknown') {
+            applyLeadership(role);
+            PDApp.roles.watch(user, (watched) => {
+                if (watched !== 'unknown') applyLeadership(watched);
+            });
+        }
+        PDApp.roles.watchPastor(user);
     }
 
     // ==================== UTILITY FUNCTIONS ====================
@@ -1770,6 +1776,12 @@
             checkAndShowAdminTab(user);
             if (window.PDDaily && typeof window.PDDaily.refresh === 'function') window.PDDaily.refresh();
             if (window.PDChallenge && PDChallenge.weekKey) PDChallenge.syncFromCloud();
+        } else {
+            applyLeadership('none');
+            if (window.PDApp && PDApp.roles) {
+                PDApp.roles.forgetPastor();
+                PDApp.roles.syncPastorNav(false);
+            }
         }
     });
 

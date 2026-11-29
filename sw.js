@@ -90,7 +90,7 @@ try {
 // v53 — the manifest now records home-screen launches and the app shell only
 // treats a real standalone/fullscreen launch as installed. A new cache name
 // retires the old shell so the corrected launch and email-admin assets load.
-const CACHE_NAME = 'prayer-dome-v56';
+const CACHE_NAME = 'prayer-dome-v57';
 
 // Shell assets worth having available offline.
 const PRECACHE = [
@@ -254,10 +254,11 @@ self.addEventListener('activate', event => {
  * sign-out has to be visible on the very next load, and an offline console is
  * useless anyway (every panel reads Firestore). */
 const NETWORK_ONLY_PATHS = ['/admin', '/admin.html'];
+const PASTOR_NETWORK_ONLY_PATHS = ['/pastor-portal', '/pastor-portal.html', '/pastor'];
 function isNetworkOnlyPage(url) {
     if (url.origin !== self.location.origin) return false;
     const path = (url.pathname || '/').replace(/\/+$/, '') || '/';
-    return NETWORK_ONLY_PATHS.includes(path);
+    return NETWORK_ONLY_PATHS.includes(path) || PASTOR_NETWORK_ONLY_PATHS.includes(path);
 }
 
 // Do not fill the phone's storage with one-off large files (the 10 MB rigged

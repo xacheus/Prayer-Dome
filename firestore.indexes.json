@@ -61,6 +61,71 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "pastorCongregations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "churchLocationId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ministryReports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pastorUid", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ministryReports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ministrySubmissions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pastorUid", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ministrySubmissions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pastoralCareRecords",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "pastorUid", "order": "ASCENDING" },
+        { "fieldPath": "churchLocationId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "churchProgrammes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "churchLocationId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pastorActivityLogs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "actorUid", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

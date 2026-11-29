@@ -28,6 +28,43 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // Pastor Portal Authorization Helpers
+    // ==========================================
+    function hasPastorDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/pastorAccounts/$(request.auth.uid));
+    }
+
+    function getPastorDoc() {
+      return get(/databases/$(database)/documents/pastorAccounts/$(request.auth.uid)).data;
+    }
+
+    function isActivePastor() {
+      return hasPastorDoc() && getPastorDoc().status == 'active';
+    }
+
+    function hasPastorPerm(perm) {
+      return isActivePastor() &&
+        getPastorDoc().permissions is map &&
+        getPastorDoc().permissions.get(perm, false) == true;
+    }
+
+    function isDirectPublishPastor() {
+      return isActivePastor() &&
+        exists(/databases/$(database)/documents/settings/pastorWorkflow) &&
+        request.auth.uid in get(/databases/$(database)/documents/settings/pastorWorkflow).data.get('directPublishUids', []);
+    }
+
+    function canSupervisePastor(targetUid, targetCountry, targetDistrict) {
+      return hasPastorPerm('supervise_pastors') && (
+        getPastorDoc().get('role', '') == 'headquarters_leadership' ||
+        targetUid in getPastorDoc().get('supervisedPastorUids', []) ||
+        (targetCountry != '' && targetCountry in getPastorDoc().get('supervisedCountries', [])) ||
+        (targetDistrict != '' && targetDistrict in getPastorDoc().get('supervisedDistricts', []))
+      );
+    }
+
+    // ==========================================
     // Collection-Specific Rules
     // ==========================================
 
@@ -211,8 +248,15 @@ service cloud.firestore {
 
     // Sermons
     match /sermons/{id} {
-      allow read: if resource.data.published != false || isAdmin();
-      allow write: if isAdmin();
+      allow read: if resource.data.published != false || isAdmin() ||
+        (isActivePastor() && resource.data.get('pastorUid', '') == request.auth.uid);
+      allow create: if isAdmin() || (hasPastorPerm('submit_sermons') &&
+        request.resource.data.get('pastorUid', '') == request.auth.uid &&
+        (request.resource.data.published == false || isDirectPublishPastor()));
+      allow update: if isAdmin() || (hasPastorPerm('submit_sermons') &&
+        resource.data.get('pastorUid', '') == request.auth.uid &&
+        (request.resource.data.published == false || resource.data.published == true || isDirectPublishPastor()));
+      allow delete: if isAdmin();
     }
 
     // Memberships
@@ -624,7 +668,15 @@ service cloud.firestore {
     // Events
     match /events/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin() || (hasPastorPerm('manage_events') &&
+        request.resource.data.get('pastorUid', '') == request.auth.uid &&
+        (request.resource.data.get('status', 'pending_approval') == 'pending_approval' || isDirectPublishPastor()));
+      allow update: if isAdmin() || (hasPastorPerm('manage_events') &&
+        resource.data.get('pastorUid', '') == request.auth.uid &&
+        (request.resource.data.get('status', 'pending_approval') == 'pending_approval' ||
+         resource.data.get('status', '') == 'published' ||
+         isDirectPublishPastor()));
+      allow delete: if isAdmin();
     }
 
     // Facebook campaign settings and generated posts are administrator-only.
@@ -702,9 +754,10 @@ service cloud.firestore {
     // `published` decides whether the profile is listed publicly.
     match /teamMembers/{id} {
       allow read: if resource.data.published == true || isAdmin();
+      allow get: if isActivePastor() && getPastorDoc().get('teamMemberId', '') == id;
       // Field validation belongs with authorization: a malformed write from a
       // compromised admin session must not be able to break the public page.
-      allow create, update: if isAdmin() &&
+      allow create: if isAdmin() &&
         request.resource.data.name is string &&
         request.resource.data.name.size() > 0 &&
         request.resource.data.name.size() <= 80 &&
@@ -729,6 +782,41 @@ service cloud.firestore {
           (request.resource.data.memorialMessage is string && request.resource.data.memorialMessage.size() <= 400)) &&
         (!('showInMemorial' in request.resource.data) ||
           request.resource.data.showInMemorial is bool);
+      allow update: if (isAdmin() &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 80 &&
+        request.resource.data.status in ['active', 'inactive', 'deceased', 'former'] &&
+        request.resource.data.published is bool &&
+        request.resource.data.priority is number &&
+        (!('title' in request.resource.data) ||
+          (request.resource.data.title is string && request.resource.data.title.size() <= 100)) &&
+        (!('role' in request.resource.data) ||
+          (request.resource.data.role is string && request.resource.data.role.size() <= 60)) &&
+        (!('department' in request.resource.data) ||
+          (request.resource.data.department is string && request.resource.data.department.size() <= 80)) &&
+        (!('description' in request.resource.data) ||
+          (request.resource.data.description is string && request.resource.data.description.size() <= 600)) &&
+        (!('responsibilities' in request.resource.data) ||
+          (request.resource.data.responsibilities is string && request.resource.data.responsibilities.size() <= 600)) &&
+        (!('image' in request.resource.data) ||
+          (request.resource.data.image is string && request.resource.data.image.size() <= 500)) &&
+        (!('publicEmail' in request.resource.data) ||
+          (request.resource.data.publicEmail is string && request.resource.data.publicEmail.size() <= 160)) &&
+        (!('memorialMessage' in request.resource.data) ||
+          (request.resource.data.memorialMessage is string && request.resource.data.memorialMessage.size() <= 400)) &&
+        (!('showInMemorial' in request.resource.data) ||
+          request.resource.data.showInMemorial is bool)) ||
+        (hasPastorPerm('manage_own_profile') &&
+          getPastorDoc().get('teamMemberId', '') == id &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['description', 'scripture', 'image', 'updatedAt']) &&
+          (!('description' in request.resource.data) ||
+            (request.resource.data.description is string && request.resource.data.description.size() <= 600)) &&
+          (!('scripture' in request.resource.data) ||
+            (request.resource.data.scripture is string && request.resource.data.scripture.size() <= 200)) &&
+          (!('image' in request.resource.data) ||
+            (request.resource.data.image is string && request.resource.data.image.size() <= 500)));
       allow delete: if isAdmin();
     }
 
@@ -929,9 +1017,13 @@ service cloud.firestore {
       allow write: if isAdmin()
         && request.resource.data.updatedBy == request.auth.uid;
     }
+    match /settings/pastorWorkflow {
+      allow read: if isAdmin() || isActivePastor();
+      allow write: if isAdmin();
+    }
     match /settings/{docId} {
-      // `payments` has its own rule above; keep it out of the admin wildcard.
-      allow read, write: if isAdmin() && docId != 'payments';
+      // `payments` and `pastorWorkflow` have their own rules above; keep them out of the admin wildcard.
+      allow read, write: if isAdmin() && docId != 'payments' && docId != 'pastorWorkflow';
     }
 
     // ==========================================
@@ -1044,6 +1136,171 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn();
       allow update, delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // ==========================================
+    // Pastor Portal & Headquarters Oversight
+    // ==========================================
+    // Only administrators can grant, suspend, restore, revoke or alter
+    // pastor privileges. Active pastors can read their own account (and
+    // supervised accounts where explicitly authorised) and may only record
+    // their lastLoginAt timestamp.
+    match /pastorAccounts/{uid} {
+      allow read: if isAdmin() || isOwner(uid) ||
+        (isActivePastor() && canSupervisePastor(uid, resource.data.get('country', ''), resource.data.get('district', '')));
+      allow create: if isAdmin() &&
+        request.resource.data.uid == uid &&
+        request.resource.data.status in ['pending_invitation', 'active', 'suspended', 'revoked'] &&
+        request.resource.data.role in ['pastor', 'senior_pastor', 'country_supervisor', 'headquarters_leadership'];
+      allow update: if (isAdmin() &&
+        request.resource.data.uid == uid &&
+        request.resource.data.status in ['pending_invitation', 'active', 'suspended', 'revoked'] &&
+        request.resource.data.role in ['pastor', 'senior_pastor', 'country_supervisor', 'headquarters_leadership']) ||
+        (isOwner(uid) && isActivePastor() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    // Admin-issued pastor invitations. Readable by admin or by the signed-in
+    // user whose verified email matches the invitation. Activation is handled
+    // server-side or by admin; a member cannot self-assign pastor privileges.
+    match /pastorInvitations/{inviteId} {
+      allow read: if isAdmin() || (isSignedIn() &&
+        request.auth.token.email != null &&
+        resource.data.get('emailLower', '') == request.auth.token.email.lower());
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Assigned congregation records (members & visitors), strictly isolated by
+    // churchLocationId. Pastors can NEVER read or edit another church's
+    // congregation unless explicitly granted supervisory authority.
+    match /pastorCongregations/{memberId} {
+      allow read: if isAdmin() ||
+        (isActivePastor() &&
+          (hasPastorPerm('manage_congregation') || hasPastorPerm('register_members') || hasPastorPerm('view_analytics')) &&
+          resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '')) ||
+        (isActivePastor() && canSupervisePastor(resource.data.get('pastorUid', ''), resource.data.get('country', ''), resource.data.get('district', '')));
+      allow create: if isAdmin() ||
+        (isActivePastor() &&
+          (hasPastorPerm('manage_congregation') || hasPastorPerm('register_members')) &&
+          request.resource.data.pastorUid == request.auth.uid &&
+          request.resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.fullName is string &&
+          request.resource.data.fullName.size() > 0 &&
+          request.resource.data.fullName.size() <= 120);
+      allow update: if isAdmin() ||
+        (isActivePastor() &&
+          (hasPastorPerm('manage_congregation') || hasPastorPerm('register_members')) &&
+          resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.churchLocationId == resource.data.churchLocationId &&
+          request.resource.data.pastorUid == resource.data.pastorUid);
+      allow delete: if isAdmin();
+    }
+
+    // Weekly and monthly ministry reports. Pastors can create/edit drafts or
+    // returned reports for their own church; only admins/headquarters approve
+    // or return reports.
+    match /ministryReports/{reportId} {
+      allow read: if isAdmin() ||
+        (isActivePastor() && resource.data.pastorUid == request.auth.uid) ||
+        (isActivePastor() && canSupervisePastor(resource.data.get('pastorUid', ''), resource.data.get('country', ''), resource.data.get('district', '')));
+      allow create: if isAdmin() ||
+        (hasPastorPerm('submit_reports') &&
+          request.resource.data.pastorUid == request.auth.uid &&
+          request.resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.reportType in ['weekly', 'monthly'] &&
+          request.resource.data.status in ['draft', 'submitted']);
+      allow update: if isAdmin() ||
+        (hasPastorPerm('submit_reports') &&
+          resource.data.pastorUid == request.auth.uid &&
+          resource.data.status in ['draft', 'returned_for_revision'] &&
+          request.resource.data.status in ['draft', 'submitted'] &&
+          request.resource.data.pastorUid == resource.data.pastorUid &&
+          request.resource.data.churchLocationId == resource.data.churchLocationId);
+      allow delete: if isAdmin();
+    }
+
+    // Unified approval workflow queue (profile changes, location requests,
+    // sermons, announcements, events, assignment changes).
+    match /ministrySubmissions/{submissionId} {
+      allow read: if isAdmin() ||
+        (isActivePastor() && resource.data.pastorUid == request.auth.uid);
+      allow create: if isAdmin() ||
+        (isActivePastor() &&
+          request.resource.data.pastorUid == request.auth.uid &&
+          request.resource.data.status == 'pending');
+      allow update, delete: if isAdmin();
+    }
+
+    // Confidential pastoral care records (visits, prayer requests, counselling,
+    // senior leadership escalations). Never public; strictly isolated to the
+    // owning pastor or explicitly authorised supervisor when escalated.
+    match /pastoralCareRecords/{recordId} {
+      allow read: if isAdmin() ||
+        (hasPastorPerm('manage_pastoral_care') &&
+          resource.data.pastorUid == request.auth.uid &&
+          resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '')) ||
+        (isActivePastor() &&
+          resource.data.get('escalatedToLeadership', false) == true &&
+          canSupervisePastor(resource.data.get('pastorUid', ''), resource.data.get('country', ''), resource.data.get('district', '')));
+      allow create: if isAdmin() ||
+        (hasPastorPerm('manage_pastoral_care') &&
+          request.resource.data.pastorUid == request.auth.uid &&
+          request.resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.subjectName is string &&
+          request.resource.data.subjectName.size() > 0);
+      allow update: if isAdmin() ||
+        (hasPastorPerm('manage_pastoral_care') &&
+          resource.data.pastorUid == request.auth.uid &&
+          resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.pastorUid == resource.data.pastorUid &&
+          request.resource.data.churchLocationId == resource.data.churchLocationId);
+      allow delete: if isAdmin();
+    }
+
+    // Local church programmes & announcements scoped by churchLocationId.
+    match /churchProgrammes/{programmeId} {
+      allow read: if resource.data.get('published', false) == true || isAdmin() ||
+        (isActivePastor() && resource.data.churchLocationId == getPastorDoc().get('churchLocationId', ''));
+      allow create: if isAdmin() ||
+        ((hasPastorPerm('manage_church') || hasPastorPerm('manage_events')) &&
+          request.resource.data.pastorUid == request.auth.uid &&
+          request.resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          (request.resource.data.get('published', false) == false || isDirectPublishPastor()));
+      allow update: if isAdmin() ||
+        ((hasPastorPerm('manage_church') || hasPastorPerm('manage_events')) &&
+          resource.data.churchLocationId == getPastorDoc().get('churchLocationId', '') &&
+          request.resource.data.churchLocationId == resource.data.churchLocationId &&
+          (request.resource.data.get('published', false) == false || resource.data.get('published', false) == true || isDirectPublishPastor()));
+      allow delete: if isAdmin();
+    }
+
+    // Secure communication centre between pastors and headquarters.
+    match /pastorMessages/{messageId} {
+      allow read: if isAdmin() ||
+        (isActivePastor() && (
+          resource.data.get('recipientUid', '') == 'all_pastors' ||
+          resource.data.get('recipientUid', '') == request.auth.uid ||
+          resource.data.get('senderUid', '') == request.auth.uid
+        ));
+      allow create: if isAdmin() ||
+        (hasPastorPerm('communicate_hq') &&
+          request.resource.data.senderUid == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isActivePastor() &&
+          (resource.data.get('recipientUid', '') == request.auth.uid ||
+           resource.data.get('recipientUid', '') == 'all_pastors') &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']));
+      allow delete: if isAdmin();
+    }
+
+    // Immutable audit trail for all pastor & admin pastor-management actions.
+    match /pastorActivityLogs/{logId} {
+      allow read: if isAdmin() ||
+        (isActivePastor() && resource.data.actorUid == request.auth.uid);
+      allow create: if isAdmin() ||
+        (isActivePastor() && request.resource.data.actorUid == request.auth.uid);
+      allow update, delete: if false;
     }
   }
 }

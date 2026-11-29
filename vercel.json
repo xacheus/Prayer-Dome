@@ -16,7 +16,7 @@
   },
   "functions": {
     "api/*.js": {
-      "includeFiles": "{assets/pd-academy-data.js,assets/pd-content-data.js,assets/pd-radio-*.js,functions/billing*.js,functions/brevo.js,functions/email-design.js,functions/r2.js,functions/share.js,functions/translate.js,sermons-data.js}",
+      "includeFiles": "{assets/pd-academy-data.js,assets/pd-content-data.js,assets/pd-pastor-model.js,assets/pd-radio-*.js,functions/billing*.js,functions/brevo.js,functions/email-design.js,functions/r2.js,functions/share.js,functions/translate.js,lib/*.js,sermons-data.js}",
       "maxDuration": 20
     }
   },
@@ -44,6 +44,26 @@
     {
       "source": "/api/payment-webhook",
       "destination": "/api/system?op=payment-webhook"
+    },
+    {
+      "source": "/api/pastor",
+      "destination": "/api/system?op=pastor"
+    },
+    {
+      "source": "/pastor-portal",
+      "destination": "/pastor-portal.html"
+    },
+    {
+      "source": "/pastor",
+      "destination": "/pastor-portal.html"
+    },
+    {
+      "source": "/pastors",
+      "destination": "/team.html"
+    },
+    {
+      "source": "/pastors/:slug",
+      "destination": "/team.html?pastor=:slug"
     },
     {
       "source": "/resource-view",

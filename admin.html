@@ -1089,6 +1089,8 @@
     <script src="/assets/pd-verse-data.js" defer></script>
 <script src="/assets/pd-verse-alerts.js" defer></script>
 <script src="/assets/pd-team-store.js" defer></script>
+<script src="/assets/pd-pastor-model.js" defer></script>
+<script src="/assets/pd-locations-data.js" defer></script>
 <script src="/assets/pd-document-studio.js" defer></script>
 <script src="/assets/pd-team-data.js" defer></script>
 <script src="/assets/pd-billing.js" defer></script>
@@ -1139,6 +1141,15 @@
                 <div class="nav-item" data-view="contacts" onclick="switchView('contacts', this)"><i class="pd-i pd-i-mail"></i> Contact Messages</div>
                 <div class="nav-item" data-view="certificates" onclick="switchView('certificates', this)"><i class="pd-i pd-i-award"></i> Certificates</div>
                 <div class="nav-item" data-view="membership-cards" onclick="switchView('membership-cards', pdNavFor('membership-cards'))"><i class="pd-i pd-i-id-card"></i> Membership Cards</div>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-label">Pastor Management</div>
+                <div class="nav-item" data-view="pastor-accounts" onclick="switchView('pastor-accounts', pdNavFor('pastor-accounts'))"><i class="pd-i pd-i-shield-user"></i> Pastor Accounts</div>
+                <div class="nav-item" data-view="pastor-invitations" onclick="switchView('pastor-invitations', pdNavFor('pastor-invitations'))"><i class="pd-i pd-i-mail"></i> Pastor Invitations</div>
+                <div class="nav-item" data-view="pastor-permissions" onclick="switchView('pastor-permissions', pdNavFor('pastor-permissions'))"><i class="pd-i pd-i-key-round"></i> Pastor Permissions</div>
+                <div class="nav-item" data-view="pastor-directory" onclick="switchView('pastor-directory', pdNavFor('pastor-directory'))"><i class="pd-i pd-i-church"></i> Pastor Directory</div>
+                <div class="nav-item" data-view="ministry-reports" onclick="switchView('ministry-reports', pdNavFor('ministry-reports'))"><i class="pd-i pd-i-file-text"></i> Ministry Reports</div>
+                <div class="nav-item" data-view="pastor-activity-logs" onclick="switchView('pastor-activity-logs', pdNavFor('pastor-activity-logs'))"><i class="pd-i pd-i-activity"></i> Pastor Activity Logs</div>
             </div>
             <div class="nav-group">
                 <div class="nav-group-label">Services &amp; Teaching</div>
@@ -3057,6 +3068,293 @@
                     <div class="table-responsive" style="margin-top:12px;">
                         <table class="audit-table"><thead><tr><th>Check</th><th>Found</th><th>What to do</th></tr></thead>
                         <tbody id="integrityAuditList"><tr><td colspan="3">Run the check to inspect membership records.</td></tr></tbody></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASTOR ACCOUNTS VIEW -->
+            <div id="view-pastor-accounts" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-shield-user"></i> Pastor Accounts</span>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('pastor-accounts')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                    </div>
+                </div>
+                <div id="paNetworkStats" class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:20px;"></div>
+
+                <div class="panel-card" style="margin-bottom:20px;">
+                    <div class="panel-header">
+                        <h3><i class="pd-i pd-i-user-plus"></i> Grant or Update Pastor Portal Access</h3>
+                    </div>
+                    <div style="padding:18px;">
+                        <p style="font-size:.82rem;color:var(--text-sub);margin:0 0 12px;">
+                            Search existing registered Prayer Dome members below and grant Pastor Portal access. Ordinary registered members never receive pastor privileges automatically. Suspending or revoking a pastor preserves their normal member account, public Team Management profile, congregation records and ministry history.
+                        </p>
+                        <div class="form-group">
+                            <label for="paUserSearchInput">Search Registered Prayer Dome Users (name, email, phone)</label>
+                            <input id="paUserSearchInput" class="form-control" placeholder="Search by name, email or phone...">
+                        </div>
+                        <div id="paUserSearchResults" style="max-height:220px;overflow:auto;border:1px solid var(--border-color,#e2e8f0);border-radius:12px;margin-bottom:14px;"></div>
+
+                        <div id="paSelectedUserBanner" style="display:none;padding:10px 14px;border-radius:10px;background:rgba(10,60,126,.08);color:#0a3c7e;margin-bottom:14px;font-size:.85rem;"></div>
+
+                        <form id="paGrantForm">
+                            <input type="hidden" id="paSelectedUid">
+                            <input type="hidden" id="paEditModeUid">
+                            <div class="admin-field-grid">
+                                <div class="form-group">
+                                    <label for="paRoleSelect">Pastor Role</label>
+                                    <select id="paRoleSelect" class="form-control">
+                                        <option value="pastor">Pastor</option>
+                                        <option value="senior_pastor">Senior Pastor</option>
+                                        <option value="country_supervisor">Country Pastor / Supervisor</option>
+                                        <option value="headquarters_leadership">Headquarters Leadership</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="paPositionInput">Position / Title</label>
+                                    <input id="paPositionInput" class="form-control" placeholder="e.g. Country Pastor / Branch Pastor">
+                                </div>
+                                <div class="form-group">
+                                    <label for="paDepartmentInput">Department</label>
+                                    <input id="paDepartmentInput" class="form-control" value="Pastoral Ministry" placeholder="Pastoral Ministry">
+                                </div>
+                                <div class="form-group">
+                                    <label for="paTeamMemberSelect">Link to Team Management Profile</label>
+                                    <select id="paTeamMemberSelect" class="form-control"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="paChurchLocationSelect">Assigned Church Location</label>
+                                    <select id="paChurchLocationSelect" class="form-control"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="paCountryInput">Country</label>
+                                    <input id="paCountryInput" class="form-control" placeholder="e.g. Zambia, Eswatini, South Africa">
+                                </div>
+                                <div class="form-group">
+                                    <label for="paDistrictInput">District / Province / Region</label>
+                                    <input id="paDistrictInput" class="form-control" placeholder="e.g. Muchinga Province, Manzini Region">
+                                </div>
+                            </div>
+                            <div id="paCustomChurchRow" class="form-group" style="display:none;">
+                                <label for="paCustomChurchName">New Church / Prayer Centre Name</label>
+                                <input id="paCustomChurchName" class="form-control" placeholder="e.g. Prayer Dome — Lusaka Central">
+                            </div>
+                            <div class="form-group">
+                                <label for="paResponsibilitiesInput">Assigned Responsibilities</label>
+                                <textarea id="paResponsibilitiesInput" class="form-control" rows="2" placeholder="Pastoral oversight, congregation care, preaching, local outreach..."></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>Portal Permissions <small style="color:var(--text-sub);font-weight:400;">(Financial administration, payment verification, withdrawals, wallets, system settings &amp; admin accounts remain restricted to administrators)</small></label>
+                                <div id="paGrantPermissionsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;"></div>
+                            </div>
+                            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                                <button type="submit" class="btn btn-primary"><i class="pd-i pd-i-shield-check"></i> Save &amp; Grant Pastor Access</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <div class="panel-header" style="flex-wrap:wrap;gap:10px;">
+                        <h3><i class="pd-i pd-i-users"></i> Authorized Pastor Accounts</h3>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input id="paAccountsFilter" class="form-control" style="max-width:220px;" placeholder="Search pastors...">
+                            <select id="paStatusFilter" class="form-control" style="max-width:170px;">
+                                <option value="all">All Statuses</option>
+                                <option value="active">Active</option>
+                                <option value="suspended">Suspended</option>
+                                <option value="revoked">Revoked</option>
+                                <option value="pending_invitation">Pending Invitation</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Pastor</th><th>Role &amp; Position</th><th>Church &amp; Country</th><th>Status</th><th>Activity</th><th>Actions</th></tr></thead>
+                            <tbody id="paAccountsTableBody"><tr><td colspan="6">Loading pastor accounts...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASTOR INVITATIONS VIEW -->
+            <div id="view-pastor-invitations" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-mail"></i> Pastor Invitations</span>
+                    <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('pastor-invitations')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                </div>
+                <div class="panel-card" style="margin-bottom:20px;">
+                    <div class="panel-header"><h3><i class="pd-i pd-i-send"></i> Invite a Pastor Without an Existing Account</h3></div>
+                    <div style="padding:18px;">
+                        <form id="piForm">
+                            <div class="admin-field-grid">
+                                <div class="form-group"><label for="piFullName">Full Name</label><input id="piFullName" class="form-control" required placeholder="Pastor Full Name"></div>
+                                <div class="form-group"><label for="piEmail">Email Address</label><input id="piEmail" type="email" class="form-control" required placeholder="pastor@example.org"></div>
+                                <div class="form-group"><label for="piPhone">Phone Number</label><input id="piPhone" class="form-control" placeholder="+260..."></div>
+                                <div class="form-group">
+                                    <label for="piRole">Pastor Role</label>
+                                    <select id="piRole" class="form-control">
+                                        <option value="pastor">Pastor</option>
+                                        <option value="senior_pastor">Senior Pastor</option>
+                                        <option value="country_supervisor">Country Pastor / Supervisor</option>
+                                        <option value="headquarters_leadership">Headquarters Leadership</option>
+                                    </select>
+                                </div>
+                                <div class="form-group"><label for="piPosition">Position</label><input id="piPosition" class="form-control" value="Pastor"></div>
+                                <div class="form-group"><label for="piDepartment">Department</label><input id="piDepartment" class="form-control" value="Pastoral Ministry"></div>
+                                <div class="form-group"><label for="piChurchLocation">Church Location</label><select id="piChurchLocation" class="form-control"></select></div>
+                                <div class="form-group"><label for="piCountry">Country</label><input id="piCountry" class="form-control" placeholder="Zambia / Eswatini / ..."></div>
+                                <div class="form-group"><label for="piDistrict">District</label><input id="piDistrict" class="form-control" placeholder="District or Province"></div>
+                                <div class="form-group"><label for="piTeamMember">Optional Team Profile Link</label><select id="piTeamMember" class="form-control"></select></div>
+                            </div>
+                            <button type="submit" class="btn btn-primary"><i class="pd-i pd-i-mail"></i> Generate Secure Invitation</button>
+                        </form>
+                        <div id="piGeneratedLinkBox" style="display:none;margin-top:14px;padding:12px;border-radius:10px;background:rgba(21,128,61,.08);border:1px solid rgba(21,128,61,.25);">
+                            <label style="font-size:.78rem;font-weight:700;color:#15803d;display:block;margin-bottom:6px;">Secure Pastor Activation Link (requires account registration &amp; sign-in with invited email)</label>
+                            <div style="display:flex;gap:8px;">
+                                <input id="piGeneratedLinkInput" class="form-control" readonly>
+                                <button type="button" id="piCopyLinkBtn" class="btn btn-outline">Copy</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel-card">
+                    <div class="panel-header"><h3><i class="pd-i pd-i-list"></i> Issued Invitations</h3></div>
+                    <div class="table-responsive">
+                        <table><thead><tr><th>Invitee</th><th>Assignment</th><th>Status</th><th>Issued</th><th>Action</th></tr></thead>
+                        <tbody id="piTableBody"><tr><td colspan="5">Loading invitations...</td></tr></tbody></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASTOR PERMISSIONS & APPROVAL WORKFLOW VIEW -->
+            <div id="view-pastor-permissions" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-key-round"></i> Pastor Permissions &amp; Approvals</span>
+                    <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('pastor-permissions')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                </div>
+                <div class="panel-card" style="margin-bottom:20px;">
+                    <div class="panel-header"><h3><i class="pd-i pd-i-user-cog"></i> Per-Pastor Role Permissions &amp; Supervisory Scope</h3></div>
+                    <div style="padding:18px;">
+                        <div class="form-group">
+                            <label for="ppPastorSelect">Select Authorized Pastor</label>
+                            <select id="ppPastorSelect" class="form-control"></select>
+                        </div>
+                        <div id="ppPermGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-bottom:14px;"></div>
+                        <div class="admin-field-grid">
+                            <div class="form-group"><label for="ppSupervisedCountries">Supervised Countries (comma-separated)</label><input id="ppSupervisedCountries" class="form-control" placeholder="e.g. Zambia, Eswatini"></div>
+                            <div class="form-group"><label for="ppSupervisedDistricts">Supervised Districts (comma-separated)</label><input id="ppSupervisedDistricts" class="form-control" placeholder="e.g. Muchinga Province"></div>
+                        </div>
+                        <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:.85rem;">
+                            <input type="checkbox" id="ppDirectPublishToggle" style="width:16px;height:16px;">
+                            <span>Allow this pastor to publish sermons, events &amp; local announcements directly without waiting for admin review</span>
+                        </label>
+                        <button type="button" id="ppSavePermsBtn" class="btn btn-primary"><i class="pd-i pd-i-check"></i> Save Pastor Permissions</button>
+                    </div>
+                </div>
+                <div class="panel-card">
+                    <div class="panel-header"><h3><i class="pd-i pd-i-clipboard-check"></i> Network Approval Workflow Policy</h3></div>
+                    <div style="padding:18px;">
+                        <p style="font-size:.82rem;color:var(--text-sub);margin:0 0 12px;">Choose which pastor submissions require Administrator approval before becoming public or official.</p>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;">
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfProfile" checked> Official profile changes</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfLocations" checked> New church / prayer centre locations</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfSermons" checked> Public sermons &amp; teachings</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfAnnouncements" checked> Public announcements</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfEvents" checked> Church events &amp; conferences</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfReports" checked> Monthly ministry reports</label>
+                            <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="ppWfAssignments" checked> Official assignment changes</label>
+                        </div>
+                        <button type="button" id="ppSaveWorkflowBtn" class="btn btn-outline"><i class="pd-i pd-i-save"></i> Save Workflow Policy</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASTOR DIRECTORY & HQ OVERSIGHT VIEW -->
+            <div id="view-pastor-directory" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-church"></i> Pastor Directory &amp; HQ Oversight</span>
+                    <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('pastor-directory')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                </div>
+                <div id="pdNetworkStats" class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:18px;"></div>
+                <div class="panel-card" style="margin-bottom:18px;padding:14px;">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+                        <select id="pdFilterCountry" class="form-control"><option value="">All Countries</option></select>
+                        <select id="pdFilterDistrict" class="form-control"><option value="">All Districts</option></select>
+                        <select id="pdFilterChurch" class="form-control"><option value="">All Church Locations</option></select>
+                        <select id="pdFilterStatus" class="form-control">
+                            <option value="">All Statuses</option>
+                            <option value="active">Active</option>
+                            <option value="suspended">Suspended</option>
+                            <option value="revoked">Revoked</option>
+                        </select>
+                        <input id="pdFilterSearch" class="form-control" placeholder="Search pastor or church...">
+                    </div>
+                </div>
+                <div id="pdDirectoryGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;"></div>
+            </div>
+
+            <!-- MINISTRY REPORTS & APPROVALS QUEUE VIEW -->
+            <div id="view-ministry-reports" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-file-text"></i> Ministry Reports &amp; Approvals</span>
+                    <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('ministry-reports')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                </div>
+                <div class="panel-card" style="margin-bottom:20px;">
+                    <div class="panel-header" style="flex-wrap:wrap;gap:10px;">
+                        <h3><i class="pd-i pd-i-clipboard-check"></i> Submitted Ministry Reports</h3>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input id="mrSearchInput" class="form-control" style="max-width:200px;" placeholder="Filter pastor / church...">
+                            <select id="mrTypeFilter" class="form-control" style="max-width:140px;">
+                                <option value="all">All Types</option>
+                                <option value="weekly">Weekly</option>
+                                <option value="monthly">Monthly</option>
+                            </select>
+                            <select id="mrStatusFilter" class="form-control" style="max-width:170px;">
+                                <option value="all">All Statuses</option>
+                                <option value="submitted">Submitted</option>
+                                <option value="under_review">Under Review</option>
+                                <option value="approved">Approved</option>
+                                <option value="returned_for_revision">Returned for Revision</option>
+                                <option value="draft">Draft</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Pastor &amp; Church</th><th>Period</th><th>Metrics</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>
+                            <tbody id="mrReportsTableBody"><tr><td colspan="6">Loading ministry reports...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <div class="panel-header"><h3><i class="pd-i pd-i-layers"></i> Pending Approvals Queue (Profiles, Locations, Announcements &amp; Assignments)</h3></div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Pastor &amp; Church</th><th>Request</th><th>Status</th><th>Date</th><th>Decision</th></tr></thead>
+                            <tbody id="mrSubmissionsTableBody"><tr><td colspan="5">Loading submissions...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASTOR ACTIVITY LOGS VIEW -->
+            <div id="view-pastor-activity-logs" class="section-view">
+                <div class="page-title">
+                    <span><i class="pd-i pd-i-activity"></i> Pastor Activity Logs</span>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input id="plSearchInput" class="form-control" style="max-width:240px;" placeholder="Search actor, action, details...">
+                        <button type="button" class="btn btn-outline" onclick="loadPastorAdminView('pastor-activity-logs')"><i class="pd-i pd-i-refresh-cw"></i> Refresh</button>
+                    </div>
+                </div>
+                <div class="panel-card">
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+                            <tbody id="plLogsTableBody"><tr><td colspan="5">Loading activity logs...</td></tr></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -8983,6 +9281,12 @@ window.toggleDarkMode = function() {
                 else if (viewId === 'aivideo') await loadAiVideos();
                 else if (viewId === 'banners') await loadAdminBanners();
                 else if (viewId === 'languages') await loadAdminLanguages();
+                else if ([
+                    'pastor-accounts', 'pastor-invitations', 'pastor-permissions',
+                    'pastor-directory', 'ministry-reports', 'pastor-activity-logs'
+                ].includes(viewId) && window.loadPastorAdminView) {
+                    await window.loadPastorAdminView(viewId);
+                }
             } catch(e) { console.error(`Error loading ${viewId}:`, e); toast(`Error loading ${viewId} data`, 'error'); }
         };
 
@@ -9398,5 +9702,6 @@ window.toggleDarkMode = function() {
 <script type="module" src="/assets/pd-billing-admin.js"></script>
 <script type="module" src="/assets/pd-giving-admin.js"></script>
 <script type="module" src="/assets/pd-radio-admin.js"></script>
+<script type="module" src="/assets/pd-pastor-admin.js"></script>
 </body>
 </html>

@@ -129,12 +129,16 @@
             id: str(raw.id || options.id),
             schemaVersion: numberOf(raw.schemaVersion, 1),
             name: str(raw.name || raw.fullName),
+            slug: str(raw.slug) || slugOf(raw.name || raw.fullName),
             title: str(raw.title || raw.position),
             role: str(raw.role),
             department: str(raw.department) || CATEGORY_DEPARTMENTS[category] || 'Ministry',
             category: category,
             categoryLabel: CATEGORY_LABELS[category],
             country: str(raw.country || raw.region),
+            churchLocationId: str(raw.churchLocationId),
+            churchLocationName: str(raw.churchLocationName),
+            pastorUid: str(raw.pastorUid),
             image: str(raw.image || raw.photo || raw.imageUrl),
             description: str(raw.description || raw.bio || raw.biography),
             responsibilities: str(raw.responsibilities || raw.duties),
@@ -176,6 +180,17 @@
             .map(function (part) { return part.charAt(0).toUpperCase(); }).join('') || '?';
     }
 
+    function slugOf(name) {
+        var raw = str(name).toLowerCase();
+        if (!raw) return '';
+        var stripped = raw.replace(/^(?:senior\s+pastor|pastor|rev\.?|reverend|bishop|apostle|evangelist|elder|dr\.?)\s+/i, '');
+        return (stripped || raw)
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+
     /**
      * The document that is safe to expose to the public. Never add private
      * contact fields here — they belong in `toContactDoc`.
@@ -187,11 +202,15 @@
         var data = {
             schemaVersion: 2,
             name: str(record.name),
+            slug: str(record.slug) || slugOf(record.name),
             title: str(record.title),
             role: str(record.role),
             department: str(record.department) || CATEGORY_DEPARTMENTS[category] || '',
             category: category,
             country: str(record.country),
+            churchLocationId: str(record.churchLocationId),
+            churchLocationName: str(record.churchLocationName),
+            pastorUid: str(record.pastorUid),
             image: str(record.image),
             description: str(record.description),
             responsibilities: str(record.responsibilities),
@@ -303,6 +322,7 @@
         statusLabel: statusLabel,
         statusMeta: statusMeta,
         initials: initials,
+        slugOf: slugOf,
         formatDate: formatDate
     };
 })(typeof window !== 'undefined' ? window : globalThis);
