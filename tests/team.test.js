@@ -118,6 +118,13 @@ assert.ok(/match \/teamMembers\/\{id\} \{[^}]*allow read: if resource\.data\.pub
   'public reads require a published profile');
 assert.ok(/match \/teamMemberContacts\/\{id\} \{\s*allow read: if isAdmin\(\);/.test(rules),
   'private contacts are admin-only');
+
+// Regression guard: creating a new team member without { merge: true } must
+// never attach deleteField() sentinels (Firestore throws on set() without merge).
+for (const [label, src] of [['admin.html', admin], ['team.html', team]]) {
+  assert.doesNotMatch(src, /publicDoc\.email\s*=\s*deleteField\(\);\s*[\s\S]{0,220}batch\.set\(doc\(db,\s*'teamMembers',\s*memberId\),\s*publicDoc\)/,
+    `${label} must only attach deleteField() on existing-member merge writes`);
+}
 assert.ok(rules.includes("request.resource.data.status in ['active', 'inactive', 'deceased', 'former']"),
   'rules validate the member status');
 

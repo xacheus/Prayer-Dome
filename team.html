@@ -1709,16 +1709,16 @@
             btn.innerHTML = '<i class="pd-i pd-i-loader-circle pd-i-spin"></i> Saving…';
             try {
                 const publicDoc = PDTeam.toPublicDoc(record);
-                // A document written by the old console may still carry the
-                // private email/phone at the top level. Remove them in the same
-                // write that publishes the safe projection.
-                publicDoc.email = deleteField();
-                publicDoc.phone = deleteField();
                 publicDoc.updatedAt = serverTimestamp();
                 const contactDoc = PDTeam.toContactDoc(record);
                 const batch = writeBatch(db);
                 let memberId = editorId;
                 if (memberId) {
+                    // A document written by the old console may still carry the
+                    // private email/phone at the top level. Remove them in the same
+                    // write that publishes the safe projection.
+                    publicDoc.email = deleteField();
+                    publicDoc.phone = deleteField();
                     batch.set(doc(db, 'teamMembers', memberId), publicDoc, { merge: true });
                 } else {
                     memberId = doc(collection(db, 'teamMembers')).id;

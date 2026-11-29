@@ -2301,7 +2301,10 @@
             return match ? match.name : (row && row.program) || 'Support programme';
         }
 
-        function proofStatus(payment) {
+        function proofStatus(payment, subscription) {
+            if (!payment && subscription && subscription.paymentVerified === true) {
+                return { label: 'Verified by finance', tone: 'ok' };
+            }
             if (!payment) return { label: 'No receipt submitted', tone: 'warn' };
             const status = payment.status || 'pending_payment';
             if (status === 'pending_verification') return { label: 'Pending verification', tone: 'warn' };
@@ -2396,7 +2399,7 @@
                             progress = Math.max(0, Math.min(100, Math.round(((now - start) / (365 * 86400000)) * 100)));
                         }
                         const reason = payment && payment.status === 'rejected' ? payment.rejectionReason : row.lastRejectionReason;
-                        const proof = proofStatus(payment);
+                        const proof = proofStatus(payment, row);
                         return '<div class="hero-card" style="padding:clamp(18px,3vw,26px);margin-bottom:18px;border-left:6px solid ' + ((Billing.PROGRAM_THEMES[row.program] || {}).color || 'var(--pd-green)') + ';">' +
                             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">' +
                                 '<div><span style="font-size:10px;font-weight:900;color:var(--pd-green);text-transform:uppercase;letter-spacing:1px;">' + esc(programmeNameForPlan(row)) + ' · ' + esc(row.tier || 'Plan') + '</span>' +
