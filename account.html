@@ -2059,8 +2059,12 @@
 
         function pdDeviceLabel() {
             const ua = navigator.userAgent || '';
-            const phone = /Android/i.test(ua) ? 'Android device' : (/iPhone|iPad/i.test(ua) ? 'iPhone or iPad' : 'Browser');
-            const browser = /Edg\//.test(ua) ? 'Edge' : (/Chrome\//.test(ua) ? 'Chrome' : (/Firefox\//.test(ua) ? 'Firefox' : (/Safari\//.test(ua) ? 'Safari' : 'Web browser')));
+            const phone = /Android/i.test(ua) ? 'Android device' : (/iPhone|iPad/i.test(ua) ? 'iPhone or iPad' : 'Device');
+            const standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches)) || navigator.standalone === true;
+            if (standalone || (window.PDApp && window.PDApp.pwa && window.PDApp.pwa.isNativeApp())) {
+                return 'Prayer Dome App on ' + phone;
+            }
+            const browser = /Edg\//.test(ua) ? 'Edge' : (/Firefox\//.test(ua) ? 'Firefox' : (/Safari\//.test(ua) && !/Chrome\//.test(ua) ? 'Safari' : 'Web browser'));
             return browser + ' on ' + phone;
         }
 
@@ -3227,7 +3231,7 @@
                 fix.innerHTML = '<strong style="color:var(--text-main);">Notifications are blocked for Prayer Dome.</strong><br>' +
                     (iOSTab
                         ? 'On iPhone: Settings → Notifications → Prayer Dome → Allow Notifications. If Prayer Dome is not listed, add the app to your Home Screen first.'
-                        : 'On Android: Chrome → ⋮ → Settings → Site settings → Notifications → Prayer Dome → Allow. On a computer: click the padlock beside the address bar → Notifications → Allow, then reload.') ;
+                        : 'On Android: Settings → Apps → Prayer Dome → Notifications → Allow (or open Site settings → Notifications → Allow). On a computer: click the padlock beside the address bar → Notifications → Allow, then reload.') ;
             } else if (iOSTab) {
                 fix.style.display = 'block';
                 fix.innerHTML = '<strong style="color:var(--text-main);">On iPhone, install first.</strong> Tap Share → Add to Home Screen, open Prayer Dome from the Home Screen, then allow notifications.';

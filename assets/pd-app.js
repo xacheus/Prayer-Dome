@@ -3719,18 +3719,23 @@
           document.dispatchEvent(new CustomEvent('pd:installed'));
         });
       } catch (e) {}
-      if (pwa.isNativeApp() && !document.__pdNativeLinkBound) {
+      if ((pwa.isNativeApp() || appShell.installed()) && !document.__pdNativeLinkBound) {
         document.__pdNativeLinkBound = true;
         document.addEventListener('click', function (event) {
           var target = event.target && event.target.closest ? event.target.closest('a[href]') : null;
           if (!target || event.defaultPrevented || target.hasAttribute('download')) return;
+          if (target.getAttribute('data-pd-external') === '1') return;
           var href = target.getAttribute('href') || '';
-          if (!/^https?:\/\//i.test(href)) return;
+          if (!href || /^(mailto:|tel:|sms:|javascript:|#)/i.test(href)) return;
+          var isRelative = href.charAt(0) === '/' && href.charAt(1) !== '/';
+          var isBlank = (target.getAttribute('target') || '').toLowerCase() === '_blank';
+          if (!/^https?:\/\//i.test(href) && !(isRelative && !pwa.isNativeApp() && isBlank)) return;
           try {
             var parsed = new URL(href, window.location.href);
             var host = (parsed.hostname || '').toLowerCase();
             if (host !== 'prayerdome.net' && host !== 'www.prayerdome.net') return;
             if (/^\/api\//i.test(parsed.pathname || '')) return;
+            if (!pwa.isNativeApp() && /\.(pdf|png|jpe?g|webp|docx?|xlsx?|zip)$/i.test(parsed.pathname || '') && isBlank) return;
             event.preventDefault();
             var localTarget = (parsed.pathname || '/') + (parsed.search || '') + (parsed.hash || '');
             window.location.assign(localTarget || '/');

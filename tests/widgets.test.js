@@ -588,6 +588,26 @@ function installCanvasStub(window, sink) {
   t('the picker preview layout matches the NIV translation',
     read(ANDROID + '/res/layout/verse_widget_preview.xml').includes('(NIV)') &&
     !read(ANDROID + '/res/layout/verse_widget_preview.xml').includes('(KJV)'));
+  t('widgets.html avoids Chrome branding and detects installed PWA / PWABuilder mode',
+    !/Chrome/i.test(studio) &&
+    read('assets/pd-widget.js').includes('shellMode') &&
+    studio.includes('Using PWABuilder'));
+  const pwaDom = new JSDOM(studio, { runScripts: 'outside-only', url: 'https://prayerdome.net/widgets' });
+  const pw = pwaDom.window;
+  pw.matchMedia = (q) => ({ matches: q === '(display-mode: standalone)', addListener() {}, removeListener() {} });
+  installCanvasStub(pw, []);
+  pw.PD_VERSES = verseLibrary;
+  pw.eval(bridgeSource);
+  pw.eval([...pw.document.querySelectorAll('script:not([src]):not([type])')].map((n) => n.textContent).join('\n'));
+  if (pw.document.readyState === 'loading') pw.document.dispatchEvent(new pw.Event('DOMContentLoaded'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  t('in PWABuilder / standalone PWA mode the studio reports PWA mode accurately',
+    pw.PDVerseWidget.shellMode() === 'pwa' &&
+    /PWABuilder \/ PWA/.test(pw.document.getElementById('vwStatusText').textContent));
+  pw.document.getElementById('vwAddWidget').dispatchEvent(new pw.Event('click'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  t('in PWABuilder mode clicking Add the verse widget guides to lock-screen wallpaper and verse alerts',
+    /PWABuilder \/ web builds/.test(pw.document.getElementById('vwStatusText').textContent));
 
   console.log(`\n${passed} widget checks passed${process.exitCode ? ' with failures' : ''}.`);
 })();

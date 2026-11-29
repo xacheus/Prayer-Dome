@@ -167,6 +167,19 @@
         return !!nativePlugin();
     }
 
+    function shellMode() {
+        if (available()) return 'capacitor';
+        try {
+            if (global.matchMedia &&
+                (global.matchMedia('(display-mode: standalone)').matches ||
+                 global.matchMedia('(display-mode: fullscreen)').matches)) {
+                return 'pwa';
+            }
+            if (global.navigator && global.navigator.standalone === true) return 'pwa';
+        } catch (error) { /* sandboxed */ }
+        return 'browser';
+    }
+
     /* --------------------------------------------------------- verse lookup */
     /** Today's verse for the slot we are in, from the shared verse library. */
     function todaysVerse(slotId) {
@@ -342,6 +355,7 @@
         preferences: readLocal,
         savePreferences: savePreferences,
         available: available,
+        shellMode: shellMode,
         state: state,
         pin: pin,
         clearPin: clearPin,

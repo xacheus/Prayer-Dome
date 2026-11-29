@@ -148,5 +148,32 @@
       "url": "url"
     },
     "enctype": "application/x-www-form-urlencoded"
-  }
+  },
+  "widgets": [
+    {
+      "name": "Daily Verse",
+      "short_name": "Daily Verse",
+      "description": "Prayer Dome Daily Bible Verse — rotates morning, midday, afternoon and evening.",
+      "tag": "pd-daily-verse",
+      "template": "pd-daily-verse-template",
+      "ms_ac_template": "/widgets/verse-template.json",
+      "data": "/widgets/verse-data.json",
+      "type": "application/json",
+      "screenshots": [
+        {
+          "src": "/assets/logo.png",
+          "sizes": "512x512",
+          "label": "Prayer Dome Daily Verse widget"
+        }
+      ],
+      "icons": [
+        {
+          "src": "/assets/logo-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "auth": false,
+      "update": 3600
+    }
+  ]
 }

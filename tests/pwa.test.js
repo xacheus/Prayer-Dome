@@ -392,9 +392,28 @@ t('the retry button exists and is only shown while the check is unresolved',
     mainActivity.includes('applyStandaloneSystemBars') &&
     mainActivity.includes('normalizeAppLinkIntent') &&
     mainActivity.includes('setOnApplyWindowInsetsListener'));
-  t('pd-app.js keeps internal prayerdome.net links inside the Capacitor WebView',
+  t('pd-app.js keeps internal prayerdome.net links inside the Capacitor WebView and standalone TWA',
     read('assets/pd-app.js').includes('__pdNativeLinkBound') &&
+    read('assets/pd-app.js').includes('appShell.installed()') &&
     read('assets/pd-app.js').includes("host !== 'prayerdome.net'"));
+  t('manifest declares a PWA widget and its template/data assets exist',
+    Array.isArray(manifest.widgets) && manifest.widgets.length >= 1 &&
+    manifest.widgets[0].tag === 'pd-daily-verse' &&
+    fs.existsSync(path.join(ROOT, 'widgets/verse-template.json')) &&
+    fs.existsSync(path.join(ROOT, 'widgets/verse-data.json')));
+  t('sw.js handles PWA widget lifecycle events and precaches widget files',
+    sw.includes("addEventListener('widgetinstall'") &&
+    sw.includes("addEventListener('widgetclick'") &&
+    sw.includes("'/widgets/verse-template.json'") &&
+    sw.includes("'/widgets/verse-data.json'"));
+  const accountSource = read('account.html');
+  t('account.html does not label the installed Prayer Dome app as Chrome',
+    accountSource.includes("'Prayer Dome App on ' + phone") &&
+    !accountSource.includes('On Android: Chrome'));
+  const vercelConfig = JSON.parse(read('vercel.json'));
+  const assetLinksHeaders = (vercelConfig.headers || []).find((r) => r.source === '/.well-known/assetlinks.json');
+  t('vercel.json revalidates assetlinks.json immediately without a stale 1h cache',
+    !!assetLinksHeaders && assetLinksHeaders.headers.some((h) => h.key === 'Cache-Control' && /max-age=0/.test(h.value)));
   window.close();
 })()
   .catch((error) => { console.error('FAIL  install prompt behaviour:', error); process.exitCode = 1; })

@@ -91,7 +91,8 @@ try {
 // treats a real standalone/fullscreen launch as installed. A new cache name
 // retires the old shell so the corrected launch and email-admin assets load.
 // v58 — real Prayer Dome notification badge logo and serverless ID verification support.
-const CACHE_NAME = 'prayer-dome-v58';
+// v59 — PWA widget template/data precache and widget lifecycle support.
+const CACHE_NAME = 'prayer-dome-v59';
 
 // Shell assets worth having available offline.
 const PRECACHE = [
@@ -198,6 +199,8 @@ const PRECACHE = [
     // The lock-screen verse studio and its native widget bridge — a member
     // who installs the app from the website should find them offline too.
     '/widgets.html',
+    '/widgets/verse-template.json',
+    '/widgets/verse-data.json',
     '/assets/pd-widget.js',
     '/assets/pd-content-data.js',
     '/assets/pd-radio-scripts.js',
@@ -469,7 +472,50 @@ async function deliverDueVerses(force) {
         changed = true;
     }
     if (changed) await writeVerseSettings(settings);
+    await updatePwaWidget().catch(() => {});
 }
+
+async function updatePwaWidget() {
+    if (!self.widgets || typeof self.widgets.updateByTag !== 'function') return;
+    const verse = self.PD_VERSES
+        ? (self.PD_VERSES.verseFor(self.PD_VERSES.currentSlot()) || self.PD_VERSES.verseFor('morning'))
+        : {
+            greeting: 'DAILY VERSE',
+            text: "People were overwhelmed with amazement. 'He has done everything well,' they said.",
+            reference: 'Mark 7:37'
+        };
+    const templateResp = await caches.match('/widgets/verse-template.json').catch(() => null)
+        || await fetch('/widgets/verse-template.json').catch(() => null);
+    const template = templateResp ? await templateResp.text() : '';
+    const data = JSON.stringify({
+        greeting: String(verse.greeting || verse.slotLabel || 'DAILY VERSE').toUpperCase(),
+        text: verse.text,
+        reference: verse.reference,
+        brand: 'PRAYER DOME · PRAYERDOME.NET'
+    });
+    await self.widgets.updateByTag('pd-daily-verse', template ? { template, data } : { data });
+}
+
+self.addEventListener('widgetinstall', event => {
+    event.waitUntil(updatePwaWidget().catch(() => {}));
+});
+
+self.addEventListener('widgetresume', event => {
+    event.waitUntil(updatePwaWidget().catch(() => {}));
+});
+
+self.addEventListener('widgetclick', event => {
+    const action = event.action || '';
+    const url = action === 'open-widgets' ? '/widgets.html?source=widget' : '/widgets.html?source=widget';
+    event.waitUntil(
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+            for (const client of list) {
+                if (client.url.includes('/widgets') && 'focus' in client) return client.focus();
+            }
+            if (clients.openWindow) return clients.openWindow(url);
+        })
+    );
+});
 
 // Periodic background sync (installed PWA on Android/Chrome).
 self.addEventListener('periodicsync', event => {

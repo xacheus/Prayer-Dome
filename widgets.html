@@ -452,7 +452,14 @@
                     hour without unlocking.</div></li>
             </ol>
             <p class="vw-inline-note">
-                <strong>Lock screen:</strong> Android shows your widgets on the lock screen too on
+                <strong>Using PWABuilder or a web-installed app?</strong> Android’s home-screen <em>Widgets</em> picker
+                only lists native Android <code>AppWidgetProvider</code> classes compiled inside an APK (included in this
+                repository’s <code>android/</code> build, not in a generic PWABuilder TWA wrapper). Inside the web or
+                PWABuilder app, use the <strong>Lock-screen wallpaper studio</strong> and
+                <strong>Daily verse notifications</strong> below to keep Scripture on your lock screen automatically.
+            </p>
+            <p class="vw-inline-note">
+                <strong>Lock screen:</strong> Android shows your native widgets on the lock screen too on
                 <strong>Android 15 QPR1 and later tablets</strong> and <strong>Android 16 QPR1 and later phones</strong>
                 — open <em>Settings → Display → Lock screen</em> and turn on <em>Show widgets on lock screen</em>, then add
                 <strong>Daily Verse</strong> there. On launchers and lock screens that support the keyguard widget
@@ -699,7 +706,12 @@
     /* -------------------------------------------------------- native calls */
     function refreshStatusFromNative() {
         if (!widget().available()) {
-            setStatus('You are on the website — follow the steps to add the widget on your phone.', '');
+            var mode = typeof widget().shellMode === 'function' ? widget().shellMode() : 'browser';
+            if (mode === 'pwa') {
+                setStatus('Installed Prayer Dome web app (PWABuilder / PWA) — use the wallpaper studio or daily verse alerts below, or the native Android build for the launcher widget.', '');
+            } else {
+                setStatus('You are on the website — follow the steps to add the widget on your phone.', '');
+            }
             return;
         }
         widget().state().then(function (native) {
@@ -798,7 +810,7 @@
         if (!canvas) return;
         var ctx = canvas.getContext && canvas.getContext('2d');
         if (!ctx) {
-            setWallStatus('This browser cannot draw the wallpaper preview — open the page in Safari or Chrome.');
+            setWallStatus('This device cannot draw the wallpaper preview — open the page in the Prayer Dome app or a modern web browser.');
             return;
         }
 
@@ -879,7 +891,7 @@
     function withWallpaperBlob(callback) {
         var canvas = $('vwCanvas');
         if (!canvas || !canvas.toBlob) {
-            setWallStatus('Download works in Safari, Chrome and the Prayer Dome app.');
+            setWallStatus('Download works in the Prayer Dome app and modern web browsers.');
             return;
         }
         canvas.toBlob(function (blob) {
@@ -991,9 +1003,16 @@
                     if (result && result.requested) {
                         setStatus('Android is asking where to place the widget — choose your home screen.', 'good');
                     } else if (result && result.reason === 'web') {
-                        setStatus('Open this page in the Prayer Dome app, or add “Daily Verse” from your widget picker (steps opposite).', '');
-                        var install = $('vwInstallTitle');
-                        if (install && install.scrollIntoView) install.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        var mode = typeof widget().shellMode === 'function' ? widget().shellMode() : 'browser';
+                        if (mode === 'pwa') {
+                            setStatus('PWABuilder / web builds do not ship Android’s native launcher widget — create your lock-screen wallpaper or enable 4× daily verse alerts below.', 'warn');
+                            var studioTarget = $('vwGoWallpaperAnchor');
+                            if (studioTarget && studioTarget.scrollIntoView) studioTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        } else {
+                            setStatus('Open this page in the Prayer Dome app, or add “Daily Verse” from your widget picker (steps opposite).', '');
+                            var install = $('vwInstallTitle');
+                            if (install && install.scrollIntoView) install.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
                     } else {
                         setStatus('Your phone’s launcher adds widgets by hand — long-press the home screen, choose Widgets, then Prayer Dome.', 'warn');
                     }
