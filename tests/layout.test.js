@@ -170,6 +170,19 @@ assert.equal(totalTables, 58, 'all admin and finance tables are covered by the r
   window.PDApp.tables.enhance(receipt);
   assert.equal(receipt.closest('.pd-table-scroll').style.getPropertyValue('--pd-table-min'), '0px');
 
+  // Desktop anti-overlap contracts: stacked cards must not pull upward over
+  // preceding text, and fixed bottom navigation must clear page footers.
+  assert.doesNotMatch(read('index.html'), /\.founder-card\s*\{[^}]*margin-top:\s*-/,
+    'index.html .founder-card must not overlap #dailyPrayer on desktop');
+  assert.doesNotMatch(read('ai-prayer.html'), /\.ask-card\s*\{[^}]*margin-top:\s*-/,
+    'ai-prayer.html .ask-card must not overlap hero copy on desktop');
+  assert.doesNotMatch(read('sermons.html'), /\.card-play\s*\{[^}]*bottom:\s*-/,
+    'sermons.html .card-play must stay inside .card-media');
+  assert.match(brand, /\.pd-home\s+\.founder-card\s*\{\s*margin-top:\s*24px;\s*\}/,
+    'pd-brand.css clears .founder-card margin on desktop as well as mobile');
+  assert.match(responsive, /@media\s*\(min-width:\s*721px\)[\s\S]*\.founder-card/,
+    'pd-responsive-fix.css guards desktop card spacing');
+
   window.close();
   console.log(`Layout guard passed: ${pages.length} pages, ${totalTables} static tables, dynamic tables covered.`);
 })().catch((error) => {

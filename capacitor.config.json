@@ -3,6 +3,14 @@
   "appName": "Prayer Dome",
   "webDir": "mobile/www",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "allowNavigation": [
+      "prayerdome.net",
+      "www.prayerdome.net",
+      "*.prayerdome.net"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#ffffff"
   }
 }

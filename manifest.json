@@ -134,6 +134,9 @@
   "scope_extensions": [
     {
       "origin": "https://prayerdome.net"
+    },
+    {
+      "origin": "https://www.prayerdome.net"
     }
   ],
   "share_target": {

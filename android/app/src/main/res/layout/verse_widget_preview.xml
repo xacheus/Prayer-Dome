@@ -31,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="— Psalm 46:10 (KJV)"
+        android:text="— Psalm 46:10 (NIV)"
         android:textColor="@color/pd_gold_soft"
         android:textSize="12sp"
         android:textStyle="bold" />

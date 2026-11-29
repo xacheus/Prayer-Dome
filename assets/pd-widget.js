@@ -356,14 +356,35 @@
         escape: esc
     };
 
-    /* When the widget was the way into the app, land on the verse studio. */
+    function applyPendingRoute(route) {
+        if (route && typeof route === 'string' && route.indexOf('/') === 0 &&
+            global.location && global.location.pathname !== route) {
+            global.location.replace(route);
+        }
+    }
+
+    function syncPendingRoute() {
+        if (!available()) return;
+        pendingRoute().then(applyPendingRoute);
+    }
+
+    /* When the widget was the way into the app, land on the verse studio —
+       both on cold launch and when Android brings the open app forward. */
     if (available()) {
-        pendingRoute().then(function (route) {
-            if (route && typeof route === 'string' && route.indexOf('/') === 0 &&
-                global.location && global.location.pathname !== route) {
-                global.location.replace(route);
-            }
-        });
+        syncPendingRoute();
+        var plugin = nativePlugin();
+        if (plugin && typeof plugin.addListener === 'function') {
+            try {
+                plugin.addListener('widgetRoute', function (data) {
+                    applyPendingRoute(data && data.route);
+                });
+            } catch (error) { /* older bridge */ }
+        }
+        if (typeof document !== 'undefined' && document.addEventListener) {
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) syncPendingRoute();
+            });
+        }
     }
 
     global.PDVerseWidget = API;

@@ -89,7 +89,7 @@ const missingClasses = [];
 for (const match of javaAll.matchAll(/\bnew\s+([A-Z][\w$]*)\s*\(/g)) {
   const name = match[1];
   if (ourClasses[name]) continue;
-  if (/^(String|JSONObject|JSONArray|ArrayList|ByteArrayOutputStream|Intent|PendingIntent|ComponentName|Calendar|RemoteViews|JSObject|JSArray|Object|Exception|RuntimeException)$/.test(name)) continue;
+  if (/^(String|Bundle|JSONObject|JSONArray|ArrayList|ByteArrayOutputStream|Intent|PendingIntent|ComponentName|Calendar|RemoteViews|JSObject|JSArray|Object|Exception|RuntimeException)$/.test(name)) continue;
   missingClasses.push(name);
 }
 t('no widget class is used before it exists', missingClasses.length === 0, [...new Set(missingClasses)].join(', '));
@@ -576,6 +576,18 @@ function installCanvasStub(window, sink) {
   t('the widget build runs on sync and is checked by lint',
     JSON.parse(read('package.json')).scripts['mobile:prepare'].includes('build-widget-verses.mjs') &&
     JSON.parse(read('package.json')).scripts.lint.includes('build-widget-verses.mjs --check'));
+  t('requestPin passes a live RemoteViews preview and refresh callback to Android',
+    java['VerseWidgetPlugin.java'].includes('EXTRA_APPWIDGET_PREVIEW') &&
+    java['VerseWidgetPlugin.java'].includes('VerseWidgetRenderer.build') &&
+    java['VerseWidgetPlugin.java'].includes('dispatchRouteFromIntent'));
+  t('MainActivity forwards warm widget launches to VerseWidgetPlugin',
+    java['MainActivity.java'].includes('dispatchRouteFromIntent'));
+  t('the widget bridge handles warm widgetRoute events and resume visibility',
+    read('assets/pd-widget.js').includes("addListener('widgetRoute'") &&
+    read('assets/pd-widget.js').includes('visibilitychange'));
+  t('the picker preview layout matches the NIV translation',
+    read(ANDROID + '/res/layout/verse_widget_preview.xml').includes('(NIV)') &&
+    !read(ANDROID + '/res/layout/verse_widget_preview.xml').includes('(KJV)'));
 
   console.log(`\n${passed} widget checks passed${process.exitCode ? ' with failures' : ''}.`);
 })();
