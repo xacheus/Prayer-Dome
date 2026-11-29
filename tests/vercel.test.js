@@ -263,9 +263,28 @@ function invoke(modulePath, method = 'GET', requestBody = null, query = {}) {
   test('/api/newsletter reaches the Brevo handler and stays POST-only',
     newsletterProbe.status === 405 && newsletterProbe.headers.allow === 'POST');
 
+  const billingProbe = await invoke('api/system.js', 'POST', { action: 'checkout.evidence' }, { op: 'billing' });
+  test('/api/billing reaches the billing handler and returns structured JSON',
+    billingProbe.status === 401 && billingProbe.json && billingProbe.json.ok === false &&
+    billingProbe.json.error && billingProbe.json.error.code === 'unauthenticated');
+
+  const emailVerifyProbe = await invoke('api/system.js', 'POST', { action: 'send' }, { op: 'email-verify' });
+  test('/api/email-verify reaches the account email handler and returns structured JSON',
+    emailVerifyProbe.status === 401 && emailVerifyProbe.json && emailVerifyProbe.json.ok === false &&
+    emailVerifyProbe.json.error && emailVerifyProbe.json.error.code === 'unauthenticated');
+
+  const pastorProbe = await invoke('api/system.js', 'POST', { action: 'status' }, { op: 'pastor' });
+  test('/api/pastor reaches the pastor handler and returns structured JSON',
+    pastorProbe.status === 401 && pastorProbe.json && pastorProbe.json.ok === false);
+
+  const verifyProbe = await invoke('api/system.js', 'POST', { action: 'verify' }, { op: 'verify' });
+  test('/api/verify reaches the verification handler and returns structured JSON',
+    verifyProbe.status === 200 && verifyProbe.json && verifyProbe.json.ok === true);
+
   const ignore = fs.readFileSync(path.join(ROOT, '.vercelignore'), 'utf8');
   test('.vercelignore excludes the repository by default and allows required sources',
     ignore.includes('\n/*\n') && ignore.includes('!api/') &&
+    ignore.includes('!lib/*.js') &&
     ignore.includes('!scripts/build-vercel.mjs') && ignore.includes('!functions/share.js'));
   test('.vercelignore keeps the postinstall hook that `npm install` runs on Vercel',
     ignore.includes('!scripts/install-functions.mjs'),

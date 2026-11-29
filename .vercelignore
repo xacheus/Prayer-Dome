@@ -36,10 +36,11 @@ functions/*
 !functions/email-design.js
 !functions/r2.js
 
-# The Vercel billing gateway lives outside api/ so it does not consume a
-# serverless-function slot; api/system.js imports it for /api/billing.
+# The Vercel server gateways live outside api/ so they do not consume a
+# serverless-function slot; api/system.js imports them for /api/billing,
+# /api/pastor, /api/verify, and /api/email-verify.
 lib/*
-!lib/billing-server.js
+!lib/*.js
 
 # Only the public-bundle builder is needed during the Vercel build. The
 # explicit `npm ci --ignore-scripts` install command installs firebase-admin

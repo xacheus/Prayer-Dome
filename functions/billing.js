@@ -798,12 +798,12 @@ async function submitEvidence(data, context) {
       }, { merge: true });
     }
     if (payment.walletTransactionId) {
-      transaction.update(db.collection('walletTransactions').doc(payment.walletTransactionId), {
+      transaction.set(db.collection('walletTransactions').doc(payment.walletTransactionId), {
         status: 'pending_verification',
         evidenceUrl: evidencePath ? '' : evidenceUrl,
         evidencePath: evidencePath || '',
         updatedAt: now
-      });
+      }, { merge: true });
     }
     transaction.create(auditRef, {
       action: 'payment_evidence_submitted',

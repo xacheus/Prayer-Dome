@@ -69,7 +69,13 @@
         var data = null;
         try { data = await response.json(); } catch (error) { data = null; }
         if (response.ok && data && data.ok !== false) return data;
-        last = (data && data.error) || { code: 'unknown', message: 'Billing did not confirm the request.', details: { billing: true } };
+        last = (data && data.error) || {
+          code: response.status >= 500 ? 'unavailable' : 'unknown',
+          message: response.status >= 500
+            ? 'The billing service is temporarily unavailable. Please try again in a moment.'
+            : 'Billing did not confirm the request.',
+          details: { billing: true, status: response.status }
+        };
         lastStatus = response.status;
         // Auth, permission and validation failures are final: retrying only
         // creates duplicate audit noise and cannot change the server decision.
