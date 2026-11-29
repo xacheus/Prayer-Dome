@@ -85,6 +85,8 @@ assert.match(membership, /const innerW = 2568;/, 'bleed must keep the card at 25
 assert.match(membership, /const innerH = 1620;/, 'bleed must keep the card at 1620 px high');
 assert.match(membership, /\.cr80-back-info strong\s*\{\s*display:\s*block;/, 'back card values must be block elements so line-height never pushes ID reference onto the footer');
 assert.match(membership, /\.cr80-card\.cr80-exporting[\s\S]*?width:\s*642px\s*!important;\s*height:\s*405px\s*!important;/, 'card export must use the fixed 642x405 template so downloaded words never shift');
+assert.match(membership, /\.cr80-card\.cr80-exporting \.cr80-sign[\s\S]*?overflow:\s*visible\s*!important;/, 'export signature block must not clip Founder and President');
+assert.match(membership, /\.cr80-card\.cr80-exporting #idSignRole[\s\S]*?line-height:\s*1\.38\s*!important;/, 'export Founder and President label must have full vertical line-height room');
 assert.match(membership, /pd-signature\.png/, 'membership card must use the official signature image');
 assert.match(membership, /S\. K\. MASUKU/, 'membership card must print the authorised founder name');
 assert.match(read('assets/pd-certificate.js'), /pd-signature\.png/, 'certificate must fall back to the official signature');
