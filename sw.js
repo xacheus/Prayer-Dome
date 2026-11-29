@@ -90,7 +90,8 @@ try {
 // v53 — the manifest now records home-screen launches and the app shell only
 // treats a real standalone/fullscreen launch as installed. A new cache name
 // retires the old shell so the corrected launch and email-admin assets load.
-const CACHE_NAME = 'prayer-dome-v57';
+// v58 — real Prayer Dome notification badge logo and serverless ID verification support.
+const CACHE_NAME = 'prayer-dome-v58';
 
 // Shell assets worth having available offline.
 const PRECACHE = [

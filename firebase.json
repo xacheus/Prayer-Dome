@@ -151,6 +151,10 @@
         "destination": "/membership.html"
       },
       {
+        "source": "/verify",
+        "destination": "/verify.html"
+      },
+      {
         "source": "/privacy",
         "destination": "/privacy.html"
       },

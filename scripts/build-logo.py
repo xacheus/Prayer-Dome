@@ -125,6 +125,15 @@ def main():
         foreground.save(out, optimize=True)
         print(f"wrote {out.relative_to(ROOT)} {dim} (adaptive)")
 
+    # Notification badges (monochrome white-on-transparent silhouettes of the real logo)
+    white_square = Image.new("RGBA", square.size, (255, 255, 255, 255))
+    white_mark = Image.new("RGBA", square.size, (0, 0, 0, 0))
+    white_mark.paste(white_square, (0, 0), square.split()[3])
+    for px in (96, 192):
+        out = ROOT / "assets" / f"notification-badge-{px}.png"
+        white_mark.resize((px, px), Image.LANCZOS).convert("LA").save(out, optimize=True)
+        print(f"wrote {out.relative_to(ROOT)} {px} (notification badge)")
+
     # The share card (og-image) is built separately — it composes the same
     # square onto a branded 1200×630 canvas — so we leave it untouched here.
 

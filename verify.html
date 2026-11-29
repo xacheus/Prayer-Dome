@@ -339,13 +339,37 @@
             show(copy.kind, copy.icon, copy.title, copy.text, record ? detailsGrid(record, state) : '');
         }
 
+        async function callVerificationApi(payload) {
+            // Try the Vercel server endpoint first (works without GCP Cloud
+            // Functions / Blaze billing), then fall back to the Firebase
+            // Cloud Function callable when hosted on Firebase Hosting.
+            try {
+                const res = await fetch('/api/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify(payload),
+                    cache: 'no-store'
+                });
+                const ct = String(res.headers.get('content-type') || '').toLowerCase();
+                if (res.ok && ct.includes('application/json')) {
+                    const data = await res.json();
+                    if (data && typeof data === 'object' && data.state) return data;
+                }
+            } catch (apiError) {
+                // Fall through to Cloud Function callable
+            }
+            if (!verifyCallable) throw new Error('Verification service unavailable');
+            const response = await verifyCallable(payload);
+            return (response && response.data) || {};
+        }
+
         async function lookup(raw, isReference) {
             let inputValue = String(raw || '').trim();
             // A member may paste the whole URL from a shared QR instead of the
             // bare code. Accept either form, but keep the token's exact case.
-            if (/^https?:\/\//i.test(inputValue)) {
+            if (/^(https?:\/\/|\/verify\b)/i.test(inputValue)) {
                 try {
-                    const parsed = new URL(inputValue);
+                    const parsed = new URL(inputValue, location.origin);
                     const ref = parsed.searchParams.get('ref');
                     const id = parsed.searchParams.get('id');
                     if (ref) { inputValue = ref.trim(); isReference = true; }
@@ -360,15 +384,10 @@
                     'The number is printed on the front of the card, directly under the member’s name.');
                 return;
             }
-            if (!verifyCallable) {
-                renderState('unavailable');
-                return;
-            }
             show('idle', 'pd-i-loader-circle pd-i-spin', 'Checking the record…', 'Please wait a moment.');
             try {
                 const payload = isReference ? { ref: inputValue } : { id: inputValue };
-                const response = await verifyCallable(payload);
-                const result = (response && response.data) || {};
+                const result = await callVerificationApi(payload);
                 const state = String(result.state || 'invalid').toLowerCase();
                 if (state === 'active' || state === 'pending' || state === 'not_issued' ||
                     state === 'expired' || state === 'suspended' || state === 'revoked') {

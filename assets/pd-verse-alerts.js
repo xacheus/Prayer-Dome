@@ -25,7 +25,7 @@
 
     var STORE_KEY = 'pd_verse_alerts';
     var LOGO = '/assets/logo-192.png';
-    var BADGE = '/assets/logo-192.png';
+    var BADGE = '/assets/notification-badge-96.png';
 
     // Always read the verse API through `global`: translation-data.js declares a
     // top-level `const PD_VERSES` (translations) that shadows the bare identifier.
