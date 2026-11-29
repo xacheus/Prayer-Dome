@@ -83,6 +83,8 @@ assert.match(membership, /bleedCardCanvas/, 'optional bleed must not enlarge the
 assert.match(membership, /targetWidth \|\| 2568/, 'card export must use the exact CR80 pixel width');
 assert.match(membership, /const innerW = 2568;/, 'bleed must keep the card at 2568 px wide');
 assert.match(membership, /const innerH = 1620;/, 'bleed must keep the card at 1620 px high');
+assert.match(membership, /\.cr80-back-info strong\s*\{\s*display:\s*block;/, 'back card values must be block elements so line-height never pushes ID reference onto the footer');
+assert.match(membership, /\.cr80-card\.cr80-exporting[\s\S]*?width:\s*642px\s*!important;\s*height:\s*405px\s*!important;/, 'card export must use the fixed 642x405 template so downloaded words never shift');
 assert.match(membership, /pd-signature\.png/, 'membership card must use the official signature image');
 assert.match(membership, /S\. K\. MASUKU/, 'membership card must print the authorised founder name');
 assert.match(read('assets/pd-certificate.js'), /pd-signature\.png/, 'certificate must fall back to the official signature');
