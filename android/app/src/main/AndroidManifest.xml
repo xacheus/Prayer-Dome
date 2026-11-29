@@ -37,15 +37,15 @@
                 android:name="com.google.firebase.messaging.default_notification_channel_id"
                 android:value="prayer_dome_general_v2" />
 
-            <!-- Open canonical Prayer Dome HTTPS links in this native app.
-                 Digital Asset Links currently verifies www.prayerdome.net;
-                 prayerdome.net itself redirects, which Android will not follow
-                 during association verification. -->
+            <!-- Open canonical Prayer Dome HTTPS links in this native app so
+                 neither prayerdome.net nor www.prayerdome.net falls back to a
+                 Chrome Custom Tab bar. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="www.prayerdome.net" />
+                <data android:scheme="https" android:host="prayerdome.net" />
             </intent-filter>
 
         </activity>

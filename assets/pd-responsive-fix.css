@@ -1149,3 +1149,26 @@ textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
     font-size: .56rem;
   }
 }
+
+/* ------------------------------------------------------ 11. Desktop spacing
+   Keep stacked cards, branch badges and fixed-bottom footers from colliding
+   on wider desktop viewports so words never sit on top of other words. */
+@media (min-width: 721px) {
+  .pd-home .founder-card,
+  .ask-card {
+    margin-top: 24px;
+  }
+  .pd-home .dc-wrap {
+    margin-bottom: 12px;
+  }
+  .pd-bottom-nav-page footer {
+    scroll-margin-bottom: 120px;
+  }
+  .hero h1,
+  .hero > p,
+  .pd-hero-headline,
+  .pd-hero-subtext {
+    line-height: 1.32;
+  }
+}
+

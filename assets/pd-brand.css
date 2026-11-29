@@ -3180,6 +3180,11 @@ button, input, select, textarea { max-width: 100%; }
    the sermon library, the translator and the widget studio. The extra class in
    each selector is deliberate: it outranks the older page-level `.nav-bar`
    rules that still exist in those pages' own <style> blocks. */
+/* Desktop & shared bottom clearance + card spacing: keep cards and footer
+   clear of the preceding block and fixed bottom navigation bar. */
+.pd-home .founder-card { margin-top: 24px; }
+body.pd-bottom-nav-page { padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px)); }
+
 .bottom-ui-system { position: fixed; bottom: 0; left: 0; width: 100%; z-index: 1000; }
 .pd-bottom-nav-page .bottom-ui-system .pd-nav-bar {
   display: flex; align-items: stretch; justify-content: space-around; gap: 2px;

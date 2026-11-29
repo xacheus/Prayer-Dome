@@ -1,9 +1,13 @@
 package net.prayerdome.app;
 
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
+import android.widget.RemoteViews;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -113,8 +117,25 @@ public class VerseWidgetPlugin extends Plugin {
             return;
         }
         ComponentName provider = new ComponentName(getContext(), VerseWidgetProvider.class);
-        manager.requestPinAppWidget(provider, null, null);
-        result.put("requested", true);
+        Bundle extras = new Bundle();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                RemoteViews preview = VerseWidgetRenderer.build(
+                        getContext(),
+                        VerseWidgetStore.get(getContext()),
+                        Calendar.getInstance());
+                extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Could not attach live widget preview", error);
+            }
+        }
+        Intent callbackIntent = new Intent(getContext(), VerseWidgetProvider.class)
+                .setAction(VerseWidgetProvider.ACTION_REFRESH);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent successCallback = PendingIntent.getBroadcast(getContext(), 2026, callbackIntent, flags);
+        boolean accepted = manager.requestPinAppWidget(provider, extras, successCallback);
+        result.put("requested", accepted);
+        if (!accepted) result.put("reason", "launcher");
         call.resolve(result);
     }
 
@@ -135,6 +156,16 @@ public class VerseWidgetPlugin extends Plugin {
         }
         result.put("route", route == null ? "" : route);
         call.resolve(result);
+    }
+
+    void dispatchRouteFromIntent(Intent intent) {
+        if (intent == null) return;
+        String route = intent.getStringExtra("pd_route");
+        if (route == null || route.isEmpty()) return;
+        intent.removeExtra("pd_route");
+        JSObject payload = new JSObject();
+        payload.put("route", route);
+        notifyListeners("widgetRoute", payload, true);
     }
 
     /* ------------------------------------------------------------ helpers */

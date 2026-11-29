@@ -376,6 +376,25 @@ t('the retry button exists and is only shown while the check is unresolved',
   window.dispatchEvent(new window.Event('appinstalled'));
   t('the installed event clears any pending prompt', window.PDApp.pwa.installPrompt() === null);
   t('installing the app removes the banner for good', !bannerButton());
+
+  // Standalone Android shell: apex + www App Links, Capacitor allowNavigation,
+  // MainActivity system bar insets, and in-app link handling (no Custom Tab bar).
+  const cap = JSON.parse(read('capacitor.config.json'));
+  const allowNav = cap.server && cap.server.allowNavigation || [];
+  t('capacitor.config.json keeps prayerdome.net navigation inside the WebView',
+    allowNav.includes('prayerdome.net') && allowNav.includes('www.prayerdome.net'));
+  const androidManifest = read('android/app/src/main/AndroidManifest.xml');
+  t('AndroidManifest claims both www.prayerdome.net and apex prayerdome.net App Links',
+    androidManifest.includes('android:host="www.prayerdome.net"') &&
+    androidManifest.includes('android:host="prayerdome.net"'));
+  const mainActivity = read('android/app/src/main/java/net/prayerdome/app/MainActivity.java');
+  t('MainActivity enforces standalone system-bar insets and maps App Links to pd_route',
+    mainActivity.includes('applyStandaloneSystemBars') &&
+    mainActivity.includes('normalizeAppLinkIntent') &&
+    mainActivity.includes('setOnApplyWindowInsetsListener'));
+  t('pd-app.js keeps internal prayerdome.net links inside the Capacitor WebView',
+    read('assets/pd-app.js').includes('__pdNativeLinkBound') &&
+    read('assets/pd-app.js').includes("host !== 'prayerdome.net'"));
   window.close();
 })()
   .catch((error) => { console.error('FAIL  install prompt behaviour:', error); process.exitCode = 1; })

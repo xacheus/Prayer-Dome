@@ -3555,6 +3555,7 @@
     },
     installed: function () {
       try {
+        if (pwa.isNativeApp()) return true;
         if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
         if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
         return navigator.standalone === true;
@@ -3718,6 +3719,24 @@
           document.dispatchEvent(new CustomEvent('pd:installed'));
         });
       } catch (e) {}
+      if (pwa.isNativeApp() && !document.__pdNativeLinkBound) {
+        document.__pdNativeLinkBound = true;
+        document.addEventListener('click', function (event) {
+          var target = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+          if (!target || event.defaultPrevented || target.hasAttribute('download')) return;
+          var href = target.getAttribute('href') || '';
+          if (!/^https?:\/\//i.test(href)) return;
+          try {
+            var parsed = new URL(href, window.location.href);
+            var host = (parsed.hostname || '').toLowerCase();
+            if (host !== 'prayerdome.net' && host !== 'www.prayerdome.net') return;
+            if (/^\/api\//i.test(parsed.pathname || '')) return;
+            event.preventDefault();
+            var localTarget = (parsed.pathname || '/') + (parsed.search || '') + (parsed.hash || '');
+            window.location.assign(localTarget || '/');
+          } catch (e) {}
+        });
+      }
       pwa.installBanner();
     }
   };
