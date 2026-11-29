@@ -67,11 +67,11 @@ test('every programme has an AI-assisted draft that is longer than a sentence', 
   }
 });
 
-test('the public page renders only an approved briefing and never fakes one', () => {
-  assert.match(radio, /row\.status !== 'approved'\) row = null/);
-  assert.match(radio, /awaiting administrator review/);
-  assert.match(radio, /not a live broadcast claim/);
+test('the public page renders programme briefings directly without gating listeners behind approval', () => {
+  assert.match(radio, /PD_RADIO_SCRIPTS\.scriptFor/);
   assert.match(radio, /if \(row\) briefingCache\[key\] = row;/);
+  assert.doesNotMatch(radio, /No radio station is configured yet/);
+  assert.doesNotMatch(radio, /awaiting administrator review, so no script is shown yet/);
 });
 
 test('no sample or unlicensed audio ships as a station or podcast', () => {
@@ -82,11 +82,10 @@ test('no sample or unlicensed audio ships as a station or podcast', () => {
   assert.equal(station.streamUrl, '', 'a real licensed stream must be configured by an administrator');
 });
 
-test('the worship library withholds audio whose rights are not recorded', () => {
-  assert.match(radio, /Rights not recorded/);
-  assert.match(radio, /Rights not confirmed/);
-  assert.match(radio, /const cleared = \/\^\(licensed\|public domain\|original\|ai-generated\|written permission\)\/i/);
-  assert.match(radio, /esc\(s\.rightsHolder\)/);
+test('the worship library lets visitors play uploaded songs immediately without approval locks', () => {
+  assert.match(radio, /if \(!s\.audioUrl \|\| s\.approved === false\) return;/);
+  assert.doesNotMatch(radio, /Rights not confirmed/);
+  assert.match(radio, /data-pd-radio="\$\{esc\(s\.audioUrl\)\}"/);
 });
 
 test('the schema and rules let only an administrator publish a script', () => {
@@ -132,13 +131,17 @@ test('the listener uses one shared player for automation, announcements and LIVE
   assert.match(radioLive, /cancelCurrentPlay/);
 });
 
-test('only approved, licensed tracks can enter the automation queue', () => {
-  assert.match(radioLive, /if \(!row\.audioUrl \|\| row\.approved !== true\) return false;/);
-  assert.match(radioLive, /row\.approved === true && row\.audioUrl/);
+test('listeners can tune in immediately without admin approval and hear real radio announcements', () => {
+  assert.match(radioLive, /row\.approved !== false/);
+  assert.match(radioLive, /state\.announcements/);
+  assert.match(radioLive, /playChurchAnnouncement/);
+  assert.match(radioLive, /playRadioChime/);
   assert.match(radioLive, /tracksForSlot/);
   assert.match(radioLive, /recentTracks/);
   assert.match(radioLive, /Least-recently-played first/);
   assert.match(radioLive, /fallbackUrl/);
+  assert.match(radio, /id="radioAnnouncementBanner"/);
+  assert.match(radio, /id="radioNextBtn"/);
 });
 
 test('recorded human announcements still take priority over AI voices', () => {
@@ -147,23 +150,36 @@ test('recorded human announcements still take priority over AI voices', () => {
   assert.match(radioLive, /recorded human announcement/);
   assert.match(admin, /Genuine human recordings only/);
   assert.match(rules, /request\.resource\.data\.humanRecorded == true/);
-  // A human recording is always tried first; the AI voice is the fallback.
+  // A human recording is always tried first; the presenter voice is the fallback.
   assert.match(radioLive, /if \(intro\) await playAnnouncement\(intro, slot, 'programme-intro'\);\s*\n\s*else if \(announcementsEnabled\(\)\) await playAiAnnouncement/);
 });
 
-test('AI announcements are admin-gated, cached in R2 and never block the music', () => {
-  // The admin switch controls everything; off means silent automation only.
+test('announcements include station open, ministry notices, track intros and time checks', () => {
   assert.match(radioLive, /function announcementsEnabled/);
   assert.match(radioLive, /if \(!announcementsEnabled\(\)\) return false;/);
-  // Cached Piper audio from R2 is tried before any browser synthesis.
-  assert.match(radioLive, /radio\/announcements|cacheKey|generated\.key/);
   assert.match(radioLive, /speakWithBrowserVoice/);
-  // A TTS failure resolves false and playNext continues with music.
   assert.match(radioLive, /A TTS failure never stops the broadcast/);
   const announcements = require('../assets/pd-radio-announcements.js');
   assert.ok(announcements.PERSONAS.length >= 6, 'six presenter personas are required');
   const genders = new Set(announcements.PERSONAS.map((p) => p.gender));
   assert.ok(genders.has('female') && genders.has('male'), 'both male and female voices are required');
+  const openText = announcements.announcementText({
+    kind: 'station-open',
+    programme: { title: 'Morning Prayer', description: 'morning prayer' },
+    timeLabel: '07:15',
+    nextTrack: { title: 'Amazing Grace', artist: 'Prayer Dome Choir' },
+    hour: 7, day: 1, seed: 1
+  });
+  assert.match(openText, /Prayer Dome Radio/);
+  assert.match(openText, /07:15/);
+  assert.match(openText, /Amazing Grace/);
+  const noticeText = announcements.announcementText({
+    kind: 'church-announcement',
+    announcement: { title: 'Midweek Prayer', message: 'Join us Wednesday at 18:00.' },
+    hour: 12, day: 2, seed: 2
+  });
+  assert.match(noticeText, /Midweek Prayer/);
+  assert.match(noticeText, /Wednesday at 18:00/);
   const text = announcements.announcementText({
     kind: 'programme-intro',
     programme: { title: 'Morning Prayer', description: 'morning prayer and Bible inspiration' },

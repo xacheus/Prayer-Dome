@@ -36,11 +36,11 @@
   };
   var state = {
     fb: null, ready: false, loading: null, tracks: [], voices: [], playlists: [],
-    schedule: [], settings: {}, slotKey: '', slot: null, currentTrack: null,
+    schedule: [], announcements: [], announcementCursor: 0, settings: {}, slotKey: '', slot: null, currentTrack: null,
     currentVoice: null, wantsPlay: false, playing: false, mode: 'idle',
     live: null, liveSessionId: '', livePc: null, liveUnsubs: [], joiningLive: false,
     liveFailed: false, liveFallbackMode: false, queue: [], recentTracks: [], recentVoices: [], transitioning: false,
-    cancelPlay: null, errorCount: 0, lastNowKey: ''
+    cancelPlay: null, errorCount: 0, lastNowKey: '', trackCounter: 0, speechGen: 0, lastAnnouncementText: ''
   };
   var presenter = {
     user: null, status: null, active: null, stream: null, pcs: [], unsubs: [],
@@ -92,9 +92,53 @@
     setText('radioNowTitle', title || 'Prayer Dome Radio');
     setText('radioNowMeta', meta || '');
     var badge = $('radioLiveBadge');
-    if (badge) badge.hidden = !(live || (state.live && state.liveFallbackMode));
+    var onAir = !!(live || (state.live && state.liveFallbackMode) || state.playing);
+    if (badge) {
+      badge.hidden = !onAir;
+      badge.innerHTML = (live && !state.liveFallbackMode)
+        ? '<span class="pd-live-dot"></span> LIVE STUDIO'
+        : '<span class="pd-live-dot"></span> ON AIR';
+    }
+    var card = $('radioNowPlaying');
+    if (card) card.classList.toggle('is-on-air', onAir);
     document.body.classList.toggle('pd-radio-live', !!(live || (state.live && state.liveFallbackMode)));
+    updateUpNext();
     updateTicker();
+  }
+
+  function setAnnouncementBanner(text, label) {
+    var box = $('radioAnnouncementBanner');
+    var body = $('radioAnnouncementBannerText');
+    var tag = $('radioAnnouncementBannerLabel');
+    state.lastAnnouncementText = text || '';
+    if (!box || !body) return;
+    if (!text) {
+      box.hidden = true;
+      body.textContent = '';
+      return;
+    }
+    if (tag) tag.textContent = label || 'On-air announcement';
+    body.textContent = text;
+    box.hidden = false;
+  }
+
+  function updateUpNext() {
+    var el = $('radioUpNext');
+    if (!el) return;
+    if (!state.playing && !state.wantsPlay) {
+      el.hidden = true;
+      return;
+    }
+    var nextTrack = state.queue && state.queue[0];
+    if (nextTrack && nextTrack.title) {
+      el.hidden = false;
+      el.textContent = 'Up next: ' + nextTrack.title + (nextTrack.artist ? ' · ' + nextTrack.artist : '');
+    } else if (state.announcements && state.announcements.length) {
+      el.hidden = false;
+      el.textContent = 'Up next: Ministry announcements & worship';
+    } else {
+      el.hidden = true;
+    }
   }
 
   /* Continuous station ticker: programme · presenter · song · artist.
@@ -163,22 +207,19 @@
   function updateToggle() {
     var toggle = $('radioMainToggle');
     if (!toggle) return;
+    var nextBtn = $('radioNextBtn');
+    if (nextBtn) nextBtn.hidden = !(state.playing && !state.live && state.tracks.length > 0);
     if (state.live) {
       toggle.disabled = false;
-      toggle.innerHTML = '<i class="pd-i pd-i-pause" aria-hidden="true"></i> <span>' + (state.playing ? 'Pause live' : 'Join live broadcast') + '</span>';
-      return;
-    }
-    if (!available()) {
-      toggle.disabled = true;
-      toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>No approved audio yet</span>';
+      toggle.innerHTML = '<i class="pd-i ' + (state.playing ? 'pd-i-pause' : 'pd-i-play') + '" aria-hidden="true"></i> <span>' + (state.playing ? 'Pause live' : 'Join live broadcast') + '</span>';
       return;
     }
     toggle.disabled = false;
-    toggle.innerHTML = '<i class="pd-i ' + (state.playing ? 'pd-i-pause' : 'pd-i-play') + '" aria-hidden="true"></i> <span>' + (state.playing ? 'Pause radio' : 'Listen to automation') + '</span>';
+    toggle.innerHTML = '<i class="pd-i ' + (state.playing ? 'pd-i-pause' : 'pd-i-play') + '" aria-hidden="true"></i> <span>' + (state.playing ? 'On Air · Pause' : 'Tune In · Listen Live') + '</span>';
   }
   function available() {
     if (state.settings.automationEnabled === false) return !!state.live;
-    return !!(state.live || state.tracks.length || state.settings.fallbackUrl || state.settings.streamUrl);
+    return !!(state.live || state.tracks.length || state.voices.length || state.settings.fallbackUrl || state.settings.streamUrl || announcementsEnabled());
   }
   function ownsAudio() {
     return state.mode === 'live' || (state.mode === 'automation' && (state.playing || state.wantsPlay));
@@ -215,19 +256,36 @@
         fb.getDocs(fb.query(fb.collection(fb.db, 'radioVoices'), fb.limit(500))).catch(function () { return { docs: [] }; }),
         fb.getDocs(fb.query(fb.collection(fb.db, 'radioPlaylists'), fb.limit(200))).catch(function () { return { docs: [] }; }),
         fb.getDocs(fb.query(fb.collection(fb.db, 'radioSchedule'), fb.limit(200))).catch(function () { return { docs: [] }; }),
-        fb.getDoc(fb.doc(fb.db, 'radioSettings', 'main')).catch(function () { return { exists: function () { return false; } }; })
+        fb.getDoc(fb.doc(fb.db, 'radioSettings', 'main')).catch(function () { return { exists: function () { return false; } }; }),
+        fb.getDocs(fb.query(fb.collection(fb.db, 'announcements'), fb.limit(30))).catch(function () { return { docs: [] }; }),
+        fb.getDocs(fb.query(fb.collection(fb.db, 'events'), fb.limit(15))).catch(function () { return { docs: [] }; }),
+        fb.getDocs(fb.query(fb.collection(fb.db, 'podcasts'), fb.limit(100))).catch(function () { return { docs: [] }; })
       ]);
+      // Open listening: any uploaded track with playable audio plays right away
+      // without waiting for an admin approval gate (only explicitly rejected
+      // rows with approved === false are excluded).
       state.tracks = reads[0].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
         .filter(function (row) {
-          // The existing worshipSongs record is the single library. Radio only
-          // automates a row that an administrator explicitly approved, and the
-          // legacy rights field is accepted only when it names a real basis.
-          if (!row.audioUrl || row.approved !== true) return false;
-          if (row.licenseStatus) return true;
-          return /^(licensed|public domain|original|written permission)/i.test(String(row.rights || ''));
+          return Boolean((row.audioUrl || row.r2Key || row.storageKey) && row.approved !== false);
         });
+      if (!state.tracks.length) {
+        var podDocs = reads[7].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
+          .filter(function (row) { return Boolean(row.audioUrl); });
+        var storePods = (global.PDApp && global.PDApp.store && global.PDApp.store.get('podcasts', 'DEFAULT_PODCASTS')) || [];
+        var mergedPods = podDocs.length ? podDocs : storePods.filter(function (row) { return row && row.audioUrl; });
+        state.tracks = mergedPods.map(function (p, i) {
+          return {
+            id: p.id || ('pod-' + i),
+            title: p.title || 'Prayer Dome Broadcast',
+            artist: p.series || p.speaker || 'Prayer Dome Ministries',
+            album: 'Radio & Podcasts',
+            genre: 'gospel-worship',
+            audioUrl: p.audioUrl
+          };
+        });
+      }
       state.voices = reads[1].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
-        .filter(function (row) { return row.approved === true && row.audioUrl; });
+        .filter(function (row) { return row.approved !== false && Boolean(row.audioUrl || row.r2Key || row.storageKey); });
       state.playlists = reads[2].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
         .filter(function (row) { return row.approved !== false; });
       state.schedule = reads[3].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
@@ -238,6 +296,51 @@
         })
         .sort(function (a, b) { return Number(a.start) - Number(b.start); });
       state.settings = reads[4].exists && reads[4].exists() ? (reads[4].data() || {}) : {};
+
+      var nowMs = Date.now();
+      var notices = reads[5].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
+        .filter(function (row) {
+          if (row.active === false) return false;
+          var exp = stamp(row.expiresAt);
+          return !exp || exp > nowMs;
+        })
+        .sort(function (a, b) { return stamp(b.createdAt) - stamp(a.createdAt); })
+        .map(function (row) {
+          return {
+            id: row.id,
+            title: String(row.title || 'Ministry Announcement').trim(),
+            message: String(row.message || row.body || row.text || '').trim()
+          };
+        })
+        .filter(function (row) { return row.title || row.message; });
+      var upcomingEvents = reads[6].docs.map(function (entry) { return Object.assign({ id: entry.id }, entry.data()); })
+        .filter(function (row) {
+          var dt = stamp(row.date);
+          return dt >= nowMs - 3600000;
+        })
+        .sort(function (a, b) { return stamp(a.date) - stamp(b.date); })
+        .slice(0, 4)
+        .map(function (row) {
+          return {
+            id: 'evt-' + row.id,
+            title: 'Upcoming Event: ' + String(row.title || 'Church Gathering'),
+            message: 'Join us on ' + lusaka(row.date) + (row.location ? ' at ' + row.location : '') + '.'
+          };
+        });
+      var builtInNotices = [
+        {
+          id: 'pd-welcome-notice',
+          title: 'Prayer Dome Worship & Fellowship',
+          message: 'Join us every Sunday for worship and the Word of God, and midweek for prayer and intercession. Visit the Events and Prayer Wall pages anytime.'
+        },
+        {
+          id: 'pd-prayer-notice',
+          title: '24/7 Prayer Wall',
+          message: 'Need prayer today? Share your prayer request on the Prayer Wall on Prayer Dome and our ministry family will stand in prayer with you.'
+        }
+      ];
+      state.announcements = notices.concat(upcomingEvents);
+      if (!state.announcements.length) state.announcements = builtInNotices;
       global.PD_RADIO_TIMETABLE = state.schedule;
       if (typeof global.PD_RADIO_REFRESH_SCHEDULE === 'function') global.PD_RADIO_REFRESH_SCHEDULE();
       try { state.recentTracks = JSON.parse(localStorage.getItem('pd_radio_recent_tracks') || '[]'); } catch (e) { state.recentTracks = []; }
@@ -253,25 +356,22 @@
     updateToggle();
     if (state.live) return;
     if (state.settings.automationEnabled === false && !state.live) {
-      setStatus('Automation paused by admin', 'idle');
-      setNote('An administrator has paused station automation. A presenter may still be approved for a live session.', false);
-      nowPlaying('Automation is paused', 'An administrator controls when automated gospel programming resumes.');
-      return;
-    }
-    if (!available()) {
-      setStatus('No approved audio yet', 'idle');
-      setNote('An administrator must approve licensed gospel recordings and create a playlist before automation can play. Nothing is substituted or scraped.', true);
-      nowPlaying('Automation is waiting for approved audio', 'No licensed track has been approved yet.');
+      setStatus('Broadcast paused', 'idle');
+      setNote('Radio automation is temporarily paused. A live presenter broadcast may still go on air.', false);
+      nowPlaying('Broadcast is paused', 'Scheduled programming will resume shortly.');
       return;
     }
     var stationLabel = $('radioHeroStation');
-    if (stationLabel && /No radio station is configured/i.test(stationLabel.textContent || '')) {
-      stationLabel.textContent = 'Prayer Dome Radio · approved gospel automation';
+    if (stationLabel) {
+      stationLabel.textContent = 'Prayer Dome Radio · Live Worship, Word & Announcements (24/7)';
     }
-    setStatus(state.playing ? 'Playing automation' : 'Ready to listen', state.playing ? 'playing' : 'idle');
+    setStatus(state.playing ? 'On Air' : 'Ready to listen', state.playing ? 'playing' : 'idle');
     if (!state.playing) {
-      setNote('Press play to join the continuous gospel broadcast. Approval and scheduling are managed by the ministry.', false);
-      nowPlaying('Automation is ready', state.tracks.length + ' approved track' + (state.tracks.length === 1 ? '' : 's') + ' available.');
+      var trackText = state.tracks.length
+        ? state.tracks.length + ' worship track' + (state.tracks.length === 1 ? '' : 's') + ' & live ministry announcements ready.'
+        : 'Live spoken ministry announcements & programme broadcast ready.';
+      setNote('Press Tune In to listen immediately — continuous gospel music, programme greetings, and ministry announcements.', false);
+      nowPlaying('Prayer Dome Radio · On Air Ready', trackText);
     }
   }
 
@@ -418,12 +518,14 @@
 
   async function playTrack(track, slot) {
     state.currentTrack = track;
+    state.currentVoice = null;
     state.mode = 'automation';
     state.playing = true;
     remember('track', track.id, 12);
     state.errorCount = 0;
-    setStatus('Playing automation', 'playing');
-    setNote('Continuous approved gospel automation. ' + (slot && slot.title ? 'Scheduled programme: ' + slot.title + '.' : ''), false);
+    setAnnouncementBanner('', '');
+    setStatus('On Air · Music', 'playing');
+    setNote('You are tuned in to Prayer Dome Radio. ' + (slot && slot.title ? 'Programme: ' + slot.title + '.' : ''), false);
     nowPlaying(track.title || 'Prayer Dome Radio', [track.artist, track.album, GENRE_LABEL[track.genre] || track.genre].filter(Boolean).join(' · '), false);
     setText('radioProgramme', (slot && slot.title) || 'Prayer Dome Radio');
     reportNowPlaying('automation', track, slot);
@@ -445,7 +547,7 @@
   function chooseVoice(slot, kind) {
     if (!state.voices.length) return null;
     var direct = slot && slot.voiceId ? state.voices.filter(function (voice) { return voice.id === slot.voiceId; })[0] : null;
-    if (direct) return direct;
+    if (direct && (!kind || !direct.kind || direct.kind === kind)) return direct;
     var candidates = state.voices.filter(function (voice) {
       if (voice.programmeId && slot && voice.programmeId !== slot.programmeId && voice.programmeId !== slot.id) return false;
       return true;
@@ -458,27 +560,73 @@
   }
 
   async function playAnnouncement(voice, slot, kind) {
-    if (!voice || !voice.audioUrl) return false;
+    if (!voice || !audioUrlFor(voice)) return false;
     state.currentVoice = voice;
     state.mode = 'automation';
     state.playing = true;
     remember('voice', voice.id, 12);
-    nowPlaying((kind === 'station-id' ? 'Station identification' : (slot && slot.title) || 'Prayer Dome Radio'),
-      (voice.voiceLabel || voice.name) + ' · recorded human announcement', false);
-    setStatus('Announcement', 'playing');
+    var label = (kind === 'station-id' ? 'Station Identification' : kind === 'announcement' ? 'Ministry Announcement' : (slot && slot.title) || 'Prayer Dome Radio');
+    setAnnouncementBanner(voice.voiceLabel || voice.name || 'Recorded Ministry Announcement', label);
+    nowPlaying(label, (voice.voiceLabel || voice.name) + ' · recorded human announcement', false);
+    setStatus('On Air · Announcement', 'playing');
+    updateToggle();
     reportNowPlaying('announcement', voice, slot);
     try {
       await playOne(audioUrlFor(voice), voice.voiceLabel || voice.name || 'Prayer Dome Radio', {
         title: voice.voiceLabel || voice.name, artist: voice.name, album: 'Recorded announcement'
       });
+      setAnnouncementBanner('', '');
       return true;
     } catch (error) {
+      setAnnouncementBanner('', '');
       return false;
     }
   }
 
+  function nextChurchAnnouncement() {
+    if (!state.announcements || !state.announcements.length) return null;
+    var item = state.announcements[state.announcementCursor % state.announcements.length];
+    state.announcementCursor = (state.announcementCursor + 1) % state.announcements.length;
+    return item;
+  }
+
+  function radioChimeVolume() {
+    var volEl = $('radioVolume');
+    var raw = volEl ? Number(volEl.value) / 100 : 0.8;
+    return Math.max(0.02, Math.min(0.18, (isFinite(raw) ? raw : 0.8) * 0.14));
+  }
+
+  function playRadioChime() {
+    return new Promise(function (resolve) {
+      try {
+        var AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx || !state.wantsPlay) return resolve();
+        var ctx = new AudioCtx();
+        var now = ctx.currentTime;
+        var level = radioChimeVolume();
+        [392.0, 523.25].forEach(function (freq, idx) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(level, now + idx * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.34);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.36);
+        });
+        setTimeout(function () {
+          try { ctx.close(); } catch (e) {}
+          resolve();
+        }, 520);
+      } catch (e) { resolve(); }
+    });
+  }
+
   /* --- AI presenter announcements (free TTS, gated by the admin) -------- */
-  function aiAnnouncementText(slot, kind) {
+  function aiAnnouncementText(slot, kind, extra) {
     var helper = global.PD_RADIO_ANNOUNCEMENTS;
     if (!helper) return null;
     var clock = lusakaClock();
@@ -488,94 +636,219 @@
       if (found) programme = found;
     }
     var persona = helper.personaForProgramme(programme.id || (slot && slot.programmeId), slot && slot.personaId);
-    var text = helper.announcementText({
+    var opts = Object.assign({
       kind: kind || 'programme-intro',
       programme: programme,
       hour: Math.floor(clock.minutes / 60),
       day: clock.weekday,
-      seed: Math.floor(clock.minutes / 60) * 7 + clock.weekday,
+      timeLabel: clock.label || '',
+      seed: Math.floor(clock.minutes / 60) * 7 + clock.weekday + state.trackCounter,
       track: state.currentTrack
-    });
+    }, extra || {});
+    var text = helper.announcementText(opts);
     return { text: text, persona: persona, key: helper.cacheKey(text, persona.id) };
   }
 
-  function speakWithBrowserVoice(text, personaId) {
+  function loadSpeechVoices() {
     return new Promise(function (resolve) {
       try {
-        if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return resolve(false);
-        var helper = global.PD_RADIO_ANNOUNCEMENTS;
-        var utterance = new window.SpeechSynthesisUtterance(text);
-        utterance.rate = 0.98;
-        utterance.pitch = 1;
+        if (!('speechSynthesis' in window)) return resolve([]);
         var voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-        var voice = helper && typeof helper.pickBrowserVoice === 'function'
-          ? helper.pickBrowserVoice(voices, personaId) : (voices[0] || null);
-        if (voice) utterance.voice = voice;
-        var done = false;
-        var finish = function (ok) { if (!done) { done = true; resolve(ok); } };
-        utterance.onend = function () { finish(true); };
-        utterance.onerror = function () { finish(false); };
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
-        setTimeout(function () { finish(true); }, Math.max(4000, text.length * 90));
-      } catch (e) { resolve(false); }
+        if (voices && voices.length) return resolve(voices);
+        var settled = false;
+        var finish = function () {
+          if (settled) return;
+          settled = true;
+          try { window.speechSynthesis.removeEventListener('voiceschanged', finish); } catch (e) {}
+          resolve((window.speechSynthesis.getVoices && window.speechSynthesis.getVoices()) || []);
+        };
+        if (window.speechSynthesis.addEventListener) {
+          window.speechSynthesis.addEventListener('voiceschanged', finish);
+        }
+        setTimeout(finish, 350);
+      } catch (e) { resolve([]); }
     });
   }
 
-  /* Order: cached Piper audio in R2 → browser TTS → silence (music only).
+  function splitSentences(text) {
+    var parts = String(text || '').match(/[^.!?]+[.!?]*/g) || [String(text || '')];
+    var chunks = [];
+    var current = '';
+    parts.forEach(function (part) {
+      var p = part.trim();
+      if (!p) return;
+      if ((current + ' ' + p).trim().length <= 210) {
+        current = (current + ' ' + p).trim();
+      } else {
+        if (current) chunks.push(current);
+        current = p;
+      }
+    });
+    if (current) chunks.push(current);
+    return chunks.length ? chunks : [String(text || '')];
+  }
+
+  async function speakWithBrowserVoice(text, personaId) {
+    if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return false;
+    var gen = state.speechGen;
+    var voices = await loadSpeechVoices();
+    if (!state.wantsPlay || state.live || gen !== state.speechGen) return false;
+    var helper = global.PD_RADIO_ANNOUNCEMENTS;
+    var voice = helper && typeof helper.pickBrowserVoice === 'function'
+      ? helper.pickBrowserVoice(voices, personaId) : (voices[0] || null);
+    var volEl = $('radioVolume');
+    var vol = volEl ? Math.max(0.1, Math.min(1, Number(volEl.value) / 100)) : 0.85;
+    var chunks = splitSentences(text);
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    for (var i = 0; i < chunks.length; i++) {
+      if (!state.wantsPlay || state.live || gen !== state.speechGen) return false;
+      var ok = await new Promise(function (resolve) {
+        try {
+          var utterance = new window.SpeechSynthesisUtterance(chunks[i]);
+          utterance.rate = 0.97;
+          utterance.pitch = 1;
+          utterance.volume = vol;
+          if (voice) utterance.voice = voice;
+          var done = false;
+          var timer = setTimeout(function () { finish(true); }, Math.max(4500, chunks[i].length * 95));
+          var finish = function (res) {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            resolve(res);
+          };
+          utterance.onend = function () { finish(true); };
+          utterance.onerror = function () { finish(false); };
+          window.speechSynthesis.speak(utterance);
+        } catch (e) { resolve(false); }
+      });
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  /* Order: cached Piper audio in R2 (when configured) → browser TTS → on-screen announcement.
    * A TTS failure never stops the broadcast. */
-  async function playAiAnnouncement(slot, kind) {
+  async function playAiAnnouncement(slot, kind, extra) {
     if (!announcementsEnabled()) return false;
-    var generated = aiAnnouncementText(slot, kind);
+    var generated = (extra && extra.customText)
+      ? {
+          text: extra.customText,
+          persona: (global.PD_RADIO_ANNOUNCEMENTS && global.PD_RADIO_ANNOUNCEMENTS.personaForProgramme(slot && slot.programmeId, slot && slot.personaId)) || { id: 'warm-female', label: 'Prayer Dome Presenter' },
+          key: ''
+        }
+      : aiAnnouncementText(slot, kind, extra);
     if (!generated || !generated.text) return false;
     state.mode = 'automation';
     state.playing = true;
-    nowPlaying((kind === 'station-id' ? 'Station identification' : (slot && slot.title) || 'Prayer Dome Radio'),
-      generated.persona.label + ' · AI presenter voice', false);
-    setStatus('Announcement', 'playing');
+    state.currentVoice = { voiceLabel: generated.persona.label, name: 'Prayer Dome Presenter' };
+    var heading = kind === 'church-announcement'
+      ? 'Ministry Announcement'
+      : kind === 'station-id' || kind === 'time-check'
+        ? 'Station Identification'
+        : kind === 'track-intro'
+          ? 'Up Next'
+          : (slot && slot.title) || 'Prayer Dome Radio';
+    setAnnouncementBanner(generated.text, heading);
+    nowPlaying(heading, generated.persona.label + ' · On-Air Presenter', false);
+    setStatus('On Air · Announcement', 'playing');
+    updateToggle();
     reportNowPlaying('announcement', { title: generated.text.slice(0, 80), artist: generated.persona.label }, slot);
-    var base = state.settings.r2PublicBaseUrl || '';
-    var cachedUrl = base
-      ? String(base).replace(/\/$/, '') + '/' + generated.key.split('/').map(encodeURIComponent).join('/')
-      : '/api/radio?op=r2-get&key=' + encodeURIComponent(generated.key);
-    try {
-      await playOne(cachedUrl, generated.persona.label + ' announcement', { title: 'Announcement', artist: generated.persona.label });
-      return true;
-    } catch (error) {
-      /* No cached Piper file yet — fall back to the free browser voice. */
+    await playRadioChime();
+    if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) {
+      setAnnouncementBanner('', '');
+      return false;
     }
-    if (!state.wantsPlay || state.live) return false;
+    var base = state.settings.r2PublicBaseUrl || '';
+    if (base && generated.key) {
+      var cachedUrl = String(base).replace(/\/$/, '') + '/' + generated.key.split('/').map(encodeURIComponent).join('/');
+      try {
+        await playOne(cachedUrl, generated.persona.label + ' announcement', { title: heading, artist: generated.persona.label });
+        setAnnouncementBanner('', '');
+        return true;
+      } catch (error) {
+        /* Fall back to the browser voice cleanly. */
+      }
+    }
+    if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) {
+      setAnnouncementBanner('', '');
+      return false;
+    }
     var spoken = await speakWithBrowserVoice(generated.text, generated.persona.id);
+    if (!spoken && state.wantsPlay) {
+      // Keep the announcement visible briefly on screen even if the device has
+      // no TTS voices installed, so listeners still see the announcement.
+      await new Promise(function (resolve) { setTimeout(resolve, 2400); });
+    }
+    setAnnouncementBanner('', '');
     return spoken;
+  }
+
+  async function playChurchAnnouncement(slot) {
+    var recorded = chooseVoice(slot, 'announcement');
+    if (recorded) return playAnnouncement(recorded, slot, 'announcement');
+    var notice = nextChurchAnnouncement();
+    if (notice) {
+      return playAiAnnouncement(slot, 'church-announcement', { announcement: notice });
+    }
+    return playAiAnnouncement(slot, 'station-id');
+  }
+
+  async function playSpokenBroadcastCycle(slot) {
+    if (!state.wantsPlay || state.live) return false;
+    state.mode = 'automation';
+    state.playing = true;
+    var weekday = lusakaClock().weekday;
+    var scriptText = (global.PD_RADIO_SCRIPTS && typeof global.PD_RADIO_SCRIPTS.scriptFor === 'function')
+      ? global.PD_RADIO_SCRIPTS.scriptFor(slot && slot.programmeId ? slot.programmeId : 'morning-prayer', weekday)
+      : '';
+    if (scriptText) {
+      await playAiAnnouncement(slot, 'programme-intro', { customText: scriptText });
+      if (!state.wantsPlay || state.live) return false;
+    }
+    await playChurchAnnouncement(slot);
+    if (!state.wantsPlay || state.live) return false;
+    await playAiAnnouncement(slot, 'time-check');
+    if (!state.wantsPlay || state.live) return false;
+    await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+    if (state.wantsPlay && !state.live) {
+      state.transitioning = false;
+      playNext(false);
+    }
+    return true;
   }
 
   async function playFallback(slot, reason) {
     var url = state.settings.fallbackUrl || state.settings.streamUrl;
     if (!url) {
+      if (announcementsEnabled()) {
+        return playSpokenBroadcastCycle(slot);
+      }
       state.playing = false;
       state.mode = 'idle';
-      setStatus('Automation unavailable', 'error');
-      setNote((reason || 'No approved track could be played.') + ' Add an approved track or a licensed fallback in Radio Studio.', true);
-      nowPlaying('Automation needs audio', 'No approved track or fallback is available.');
+      setStatus('Station standby', 'idle');
+      setNote((reason || 'No audio track is queued right now.') + ' Press Tune In again shortly.', false);
+      nowPlaying('Prayer Dome Radio', 'Standing by for broadcast.');
       updateToggle();
       return false;
     }
     state.mode = 'automation';
     state.playing = true;
     state.currentTrack = null;
-    setStatus('Fallback audio', 'playing');
-    setNote('The scheduled playlist is unavailable. A licensed fallback is playing instead.', false);
-    nowPlaying('Fallback audio', 'Licensed fallback for Prayer Dome Radio', false);
-    reportNowPlaying('fallback', { title: 'Fallback audio', artist: 'Prayer Dome Radio' }, slot);
+    setStatus('On Air · Stream', 'playing');
+    setNote('You are listening to Prayer Dome Radio.', false);
+    nowPlaying('Prayer Dome Radio', 'Continuous gospel broadcast', false);
+    reportNowPlaying('fallback', { title: 'Prayer Dome Radio', artist: 'Prayer Dome Radio' }, slot);
     updateToggle();
     try {
-      await playOne(url, 'Prayer Dome Radio — fallback', { title: 'Prayer Dome Radio', artist: 'Prayer Dome' });
+      await playOne(url, 'Prayer Dome Radio', { title: 'Prayer Dome Radio', artist: 'Prayer Dome' });
       if (state.wantsPlay && !state.live) return playFallback(slot, reason);
       return true;
     } catch (error) {
+      if (announcementsEnabled()) return playSpokenBroadcastCycle(slot);
       state.playing = false;
-      setStatus('Fallback unavailable', 'error');
-      setNote('The licensed fallback could not be played. Check the fallback URL in Radio Studio.', true);
+      setStatus('Stream reconnecting', 'error');
+      setNote('Could not reach the stream URL right now. Trying again shortly.', true);
       updateToggle();
       return false;
     }
@@ -592,43 +865,60 @@
       var changed = !state.slot || state.slot.id !== slot.id;
       state.slot = slot;
       state.slotKey = slot.id;
-      if (changed && !force) {
+      if (!state.queue.length || force) state.queue = buildQueue(slot);
+      if (changed || force) {
+        var introKind = force ? 'station-open' : 'programme-intro';
         var intro = chooseVoice(slot, 'programme-intro');
         if (intro) await playAnnouncement(intro, slot, 'programme-intro');
-        else if (announcementsEnabled()) await playAiAnnouncement(slot, 'programme-intro');
-        if (!state.wantsPlay || state.live) return;
+        else if (announcementsEnabled()) await playAiAnnouncement(slot, introKind, { nextTrack: state.queue[0] || null });
+        if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
+        if (slot && slot.programmeId === 'announcements' && announcementsEnabled()) {
+          await playChurchAnnouncement(slot);
+          if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
+        }
       }
-      if (!state.queue.length || force) state.queue = buildQueue(slot);
       var track = state.queue.shift();
       if (!track) {
-        await playFallback(slot, 'No approved gospel track is available for this programme.');
+        await playFallback(slot, 'No worship track is queued for this hour.');
         return;
       }
       await playTrack(track, slot);
-      if (!state.wantsPlay || state.live) return;
-      // A station identification is optional: a human recording first, then
-      // the gated AI voice. Frequency is admin-controlled (default ~1 in 5).
-      var stationRate = Number(state.settings.announcementFrequency);
-      var stationChance = stationRate > 0 ? Math.min(0.5, 1 / stationRate) : 0.18;
-      if (state.currentTrack && Math.random() < stationChance) {
-        var stationVoice = chooseVoice(slot, 'station-id');
-        if (stationVoice) await playAnnouncement(stationVoice, slot, 'station-id');
-        else if (announcementsEnabled()) await playAiAnnouncement(slot, 'station-id');
+      if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
+      state.trackCounter += 1;
+      if (announcementsEnabled()) {
+        // Real radio cadence: announce ministry announcements every 2 songs
+        // (or after every song during the Announcements programme), and
+        // give a station ID / time check / next-song handoff in between.
+        if ((slot && slot.programmeId === 'announcements') || state.trackCounter % 2 === 1) {
+          await playChurchAnnouncement(slot);
+        } else {
+          var stationVoice = chooseVoice(slot, 'station-id');
+          if (stationVoice) await playAnnouncement(stationVoice, slot, 'station-id');
+          else {
+            var nextUp = state.queue[0] || null;
+            if (nextUp && state.trackCounter % 4 === 0) {
+              await playAiAnnouncement(slot, 'track-intro', { track: nextUp });
+            } else {
+              await playAiAnnouncement(slot, 'time-check');
+            }
+          }
+        }
+        if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
       }
       state.transitioning = false;
-      if (state.wantsPlay && !state.live) playNext(false);
+      if (state.wantsPlay && (!state.live || state.liveFallbackMode)) playNext(false);
       return;
     } catch (error) {
       state.errorCount += 1;
       console.warn('Radio playback error:', error && error.message);
-      if (!state.wantsPlay || state.live) return;
+      if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
       if (state.errorCount >= 2) {
         state.errorCount = 0;
-        await playFallback(state.slot || slotForNow(), 'Two approved tracks could not be played.');
+        await playFallback(state.slot || slotForNow(), 'Switching to station announcement & fallback broadcast.');
         return;
       }
       state.transitioning = false;
-      setTimeout(function () { if (state.wantsPlay && !state.live) playNext(false); }, 1200);
+      setTimeout(function () { if (state.wantsPlay && (!state.live || state.liveFallbackMode)) playNext(false); }, 900);
       return;
     } finally {
       state.transitioning = false;
@@ -638,18 +928,23 @@
   function startPlayback() {
     if (state.live && !state.liveFallbackMode) { joinLive(state.live); return; }
     if (state.settings.automationEnabled === false) {
-      setStatus('Automation paused by admin', 'idle');
-      setNote('An administrator has paused station automation.', false);
+      setStatus('Broadcast paused', 'idle');
+      setNote('Station automation is temporarily paused.', false);
       return;
     }
     state.wantsPlay = true;
+    state.playing = true;
     state.mode = state.mode === 'idle' ? 'automation' : state.mode;
+    setStatus('Tuning in…', 'playing');
+    updateToggle();
+    // Unlock audio element synchronously inside the user gesture so subsequent
+    // tracks play cleanly on iOS/Android/Safari after spoken announcements.
+    try {
+      var audio = audioElement();
+      if (audio) audio.load();
+    } catch (e) {}
     if (!state.ready) {
       loadLibrary().then(function () { if (state.wantsPlay) playNext(true); }).catch(showLoadError);
-      return;
-    }
-    if (!available()) {
-      updateReadyUI();
       return;
     }
     playNext(true);
@@ -658,17 +953,33 @@
   function stopPlayback() {
     state.wantsPlay = false;
     state.playing = false;
+    state.speechGen += 1;
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+    setAnnouncementBanner('', '');
     cancelCurrentPlay();
     if (state.mode === 'live') { closeLivePeer(); state.mode = 'idle'; }
     else state.mode = 'idle';
     if (global.PDApp && global.PDApp.radio) global.PDApp.radio.stop();
     state.queue = [];
     state.slot = null;
+    nowPlaying('Prayer Dome Radio', 'Press Tune In to listen live.', false);
     updateToggle();
     if (!state.live) {
       setStatus('Paused', 'idle');
-      setNote('Playback is paused. The station automation continues for other listeners.', false);
+      setNote('Broadcast paused. Press Tune In anytime to rejoin Prayer Dome Radio.', false);
     }
+  }
+
+  function skipTrack() {
+    if (!state.wantsPlay || (state.live && !state.liveFallbackMode)) return;
+    state.speechGen += 1;
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+    setAnnouncementBanner('', '');
+    cancelCurrentPlay();
+    state.transitioning = false;
+    if (global.PDApp && global.PDApp.radio) global.PDApp.radio.stop();
+    state.playing = true;
+    playNext(false);
   }
 
   function togglePlayback() {
@@ -1244,6 +1555,7 @@
     start: startPlayback,
     stop: stopPlayback,
     toggle: togglePlayback,
+    next: skipTrack,
     available: available,
     ownsAudio: ownsAudio,
     refresh: function () { return loadLibrary(); },
