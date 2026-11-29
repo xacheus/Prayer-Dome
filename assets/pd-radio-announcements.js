@@ -75,8 +75,46 @@
     var hour = opts.hour != null ? Number(opts.hour) : 9;
     var greeting = greetingForHour(hour);
     var track = opts.track || null;
+    var nextTrack = opts.nextTrack || null;
     var next = opts.nextProgramme || null;
+    var timeLabel = opts.timeLabel || '';
+    var announcement = opts.announcement || null;
 
+    if (kind === 'station-open') {
+      var timePhrase = timeLabel ? ' The time in Lusaka is ' + timeLabel + '.' : '';
+      var upNext = nextTrack && nextTrack.title
+        ? ' Coming up first: ' + nextTrack.title + (nextTrack.artist ? ' by ' + nextTrack.artist : '') + '.'
+        : '';
+      return pick([
+        greeting + ' and welcome to ' + STATION + ', a house of prayer for all nations.' + timePhrase + ' You are tuned in to ' + title + '.' + upNext,
+        'You are listening to ' + STATION + '. ' + greeting + '!' + timePhrase + ' Our current programme is ' + title + '.' + upNext,
+        greeting + ' from ' + STATION + '.' + timePhrase + ' Settle in for ' + title + ' — gospel worship, prayer, and encouragement.' + upNext
+      ], seed);
+    }
+    if (kind === 'church-announcement' && announcement) {
+      var aTitle = announcement.title ? announcement.title + '. ' : '';
+      var aBody = announcement.message || announcement.body || '';
+      return pick([
+        'And now for a Prayer Dome Ministry announcement. ' + aTitle + aBody + ' Thank you for staying tuned to ' + STATION + '.',
+        'Here is a notice from Prayer Dome Ministries. ' + aTitle + aBody + ' You are listening to ' + STATION + '.',
+        STATION + ' ministry update. ' + aTitle + aBody
+      ], seed);
+    }
+    if (kind === 'track-intro' && track && track.title) {
+      var artistPart = track.artist ? ' by ' + track.artist : '';
+      return pick([
+        'Up next on ' + STATION + ': ' + track.title + artistPart + '.',
+        'You are tuned in to ' + STATION + '. Here is ' + track.title + artistPart + '.',
+        'Stay in worship with us on ' + STATION + ' as we play ' + track.title + artistPart + '.'
+      ], seed);
+    }
+    if (kind === 'time-check') {
+      var clockText = timeLabel ? 'The time is ' + timeLabel + ' Central African Time. ' : '';
+      return pick([
+        clockText + 'You are listening to ' + STATION + ', bringing you ' + title + ' around the clock.',
+        STATION + '. ' + clockText + 'Thank you for worshipping and praying with us today.'
+      ], seed);
+    }
     if (kind === 'station-id') {
       return pick([
         'You are listening to ' + STATION + '. Gospel music, worship and inspiration, day and night.',

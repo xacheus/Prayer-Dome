@@ -228,17 +228,34 @@
         .radio-player-card { position: relative; z-index: 1; background: rgba(2,12,27,.35); border: 1px solid rgba(255,255,255,.18); border-radius: 13px; padding: 15px; min-width: 0; }
         .radio-player-card h2 { margin: 0 0 4px; font-size: .84rem; color: #fff; display: flex; align-items: center; gap: 7px; }
         .radio-player-card .station { color: rgba(255,255,255,.8); font-size: .7rem; line-height: 1.45; margin: 0 0 12px; }
-        .radio-main-toggle { width: 100%; min-height: 46px; border: 1px solid #f6df8a; border-radius: 10px; background: #d4af37; color: #10233f; font: 900 .82rem 'Inter',sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+        .radio-main-toggle { flex: 1; min-height: 46px; border: 1px solid #f6df8a; border-radius: 10px; background: #d4af37; color: #10233f; font: 900 .82rem 'Inter',sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
         .radio-main-toggle:disabled { opacity: .6; cursor: not-allowed; }
         .radio-main-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+        .radio-controls-row { display: flex; gap: 8px; align-items: stretch; }
+        .radio-next-btn { min-height: 46px; padding: 0 14px; border: 1px solid rgba(255,255,255,.28); border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: 800 .76rem 'Inter',sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .radio-next-btn[hidden] { display: none; }
+        .radio-next-btn:hover { background: rgba(255,255,255,.2); }
         .radio-volume { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px; margin-top: 10px; color: rgba(255,255,255,.86); font-size: .66rem; font-weight: 700; }
         .radio-volume input { width: 100%; accent-color: #d4af37; }
         .radio-note { margin: 9px 0 0; color: rgba(255,255,255,.66); font-size: .62rem; line-height: 1.45; }
         .radio-note.is-error { color: #fecaca; }
         .radio-now-playing { margin-top: 11px; padding: 10px 11px; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(0,0,0,.16); display: grid; gap: 3px; position: relative; }
-        .radio-now-label { font-size: .56rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #f6df8a; display: inline-flex; align-items: center; gap: 5px; }
-        .radio-now-playing strong { color: #fff; font-size: .78rem; line-height: 1.3; padding-right: 58px; }
-        .radio-now-playing #radioNowMeta { color: rgba(255,255,255,.72); font-size: .64rem; line-height: 1.4; padding-right: 58px; }
+        .radio-now-label { font-size: .56rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #f6df8a; display: inline-flex; align-items: center; gap: 6px; }
+        .radio-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; opacity: 0; transition: opacity .2s; }
+        .radio-eq span { display: block; width: 2.5px; height: 4px; background: #4ade80; border-radius: 2px; }
+        .radio-now-playing.is-on-air .radio-eq { opacity: 1; }
+        .radio-now-playing.is-on-air .radio-eq span:nth-child(1) { animation: pdRadioEq .7s ease-in-out infinite alternate; }
+        .radio-now-playing.is-on-air .radio-eq span:nth-child(2) { animation: pdRadioEq .55s .15s ease-in-out infinite alternate; }
+        .radio-now-playing.is-on-air .radio-eq span:nth-child(3) { animation: pdRadioEq .65s .3s ease-in-out infinite alternate; }
+        @keyframes pdRadioEq { from { height: 3px; } to { height: 11px; } }
+        @media (prefers-reduced-motion: reduce) { .radio-now-playing.is-on-air .radio-eq span { animation: none; height: 8px; } }
+        .radio-now-playing strong { color: #fff; font-size: .78rem; line-height: 1.3; padding-right: 68px; }
+        .radio-now-playing #radioNowMeta { color: rgba(255,255,255,.72); font-size: .64rem; line-height: 1.4; padding-right: 68px; }
+        .radio-up-next { color: #f6df8a; font-size: .62rem; font-weight: 700; margin-top: 2px; }
+        .radio-up-next[hidden] { display: none; }
+        .radio-announcement-banner { margin-top: 9px; padding: 9px 11px; border-radius: 10px; background: rgba(212,175,55,.16); border: 1px solid rgba(246,223,138,.42); color: #fff; font-size: .68rem; line-height: 1.45; }
+        .radio-announcement-banner[hidden] { display: none; }
+        .radio-announcement-banner strong { display: block; font-size: .56rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #f6df8a; margin-bottom: 3px; }
         .radio-live-badge { position: absolute; top: 9px; right: 9px; display: inline-flex; align-items: center; gap: 5px; background: #c62828; color: #fff; border-radius: 999px; padding: 3px 8px; font-size: .58rem; font-weight: 950; letter-spacing: .08em; }
         .radio-live-badge[hidden] { display: none; }
         .radio-presenter { margin: 16px 20px 0; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border-color); border-radius: 22px; background: var(--bg-card); box-shadow: var(--shadow); }
@@ -408,16 +425,24 @@
     </div>
     <div class="radio-player-card">
         <h2><i class="pd-i pd-i-radio" aria-hidden="true"></i> Station player</h2>
-        <p class="station" id="radioHeroStation">Finding the configured station…</p>
-        <button type="button" class="radio-main-toggle" id="radioMainToggle" disabled><i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Play station</span></button>
+        <p class="station" id="radioHeroStation">Prayer Dome Radio · Live Worship, Word &amp; Announcements (24/7)</p>
+        <div class="radio-controls-row">
+            <button type="button" class="radio-main-toggle" id="radioMainToggle"><i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Tune In · Listen Live</span></button>
+            <button type="button" class="radio-next-btn" id="radioNextBtn" hidden aria-label="Next track"><i class="pd-i pd-i-skip-forward" aria-hidden="true"></i> <span>Next</span></button>
+        </div>
         <label class="radio-volume" for="radioVolume"><i class="pd-i pd-i-volume-2" aria-hidden="true"></i><input type="range" id="radioVolume" min="0" max="100" value="80" aria-label="Radio volume"><span id="radioVolumeValue">80%</span></label>
-        <p class="radio-note" id="radioStatusNote">Playback begins only when you press play. Nothing is downloaded in the background.</p>
+        <p class="radio-note" id="radioStatusNote">Press Tune In anytime — continuous gospel music, programme greetings, and ministry announcements.</p>
         <p class="radio-reconnect" id="radioReconnectNote" hidden></p>
         <div id="radioNowPlaying" class="radio-now-playing" aria-live="polite">
-            <span class="radio-now-label"><i class="pd-i pd-i-disc-3" aria-hidden="true"></i> Now playing</span>
-            <strong id="radioNowTitle">Automation is ready</strong>
-            <span id="radioNowMeta">Approved gospel tracks from the Prayer Dome library.</span>
-            <span id="radioLiveBadge" class="radio-live-badge" hidden><span class="pd-live-dot"></span> LIVE</span>
+            <span class="radio-now-label"><i class="pd-i pd-i-disc-3" aria-hidden="true"></i> Now playing <span class="radio-eq" aria-hidden="true"><span></span><span></span><span></span></span></span>
+            <strong id="radioNowTitle">Prayer Dome Radio · On Air Ready</strong>
+            <span id="radioNowMeta">Worship songs, station welcomes, and live ministry announcements.</span>
+            <span id="radioUpNext" class="radio-up-next" hidden></span>
+            <span id="radioLiveBadge" class="radio-live-badge" hidden><span class="pd-live-dot"></span> ON AIR</span>
+        </div>
+        <div id="radioAnnouncementBanner" class="radio-announcement-banner" hidden aria-live="polite">
+            <strong id="radioAnnouncementBannerLabel">On-air announcement</strong>
+            <span id="radioAnnouncementBannerText"></span>
         </div>
     </div>
 </section>
@@ -708,18 +733,26 @@
         host.innerHTML = '<div class="radio-briefing-empty"><i class="pd-i pd-i-loader-circle pd-i-spin" aria-hidden="true"></i> <span>Checking whether the briefing for ' + esc(programme.title) + ' has been approved…</span></div>';
         loadApprovedBriefing(programme).then(function(row) {
             if (sequence !== briefingSequence) return;
-            if (!row || !row.script) {
+            var fallbackScript = (window.PD_RADIO_SCRIPTS && typeof PD_RADIO_SCRIPTS.scriptFor === 'function')
+                ? PD_RADIO_SCRIPTS.scriptFor(programme.id, briefingWeekday())
+                : '';
+            var scriptBody = (row && row.script) ? row.script : fallbackScript;
+            if (!scriptBody) {
                 host.innerHTML = '<h3>' + esc(programme.title) + '</h3>' +
                     '<div class="radio-briefing-meta">' + esc(time) + ' · ' + esc(programme.host || 'Prayer Dome Radio') + '</div>' +
-                    '<div class="radio-briefing-empty"><i class="pd-i pd-i-clock" aria-hidden="true"></i> <span>This programme is part of the published schedule. Its daily briefing is awaiting administrator review, so no script is shown yet.</span></div>';
-                if (status) status.innerHTML = '<span class="dot" aria-hidden="true"></span><span>Briefing awaiting review</span>';
+                    '<div class="radio-briefing-empty"><i class="pd-i pd-i-radio" aria-hidden="true"></i> <span>Tune in above to hear Prayer Dome Radio live announcements and worship.</span></div>';
+                if (status) status.innerHTML = '<span class="dot" aria-hidden="true"></span><span>Programme guide</span>';
                 return;
             }
             host.innerHTML = '<h3>' + esc(programme.title) + '</h3>' +
                 '<div class="radio-briefing-meta">' + esc(time) + ' · ' + esc(programme.host || 'Prayer Dome Radio') + ' · ' + esc(programme.kind || 'Programme') + '</div>' +
-                '<p>' + esc(row.script) + '</p>' +
-                '<div class="radio-briefing-reviewed">Approved by ' + esc(row.reviewedBy || 'the ministry') + (row.reviewedAt ? ' · ' + esc(row.reviewedAt) : '') + '. This is scheduled programming, not a live broadcast claim.</div>';
-            if (status) status.innerHTML = '<span class="dot" aria-hidden="true"></span><span>Briefing reviewed</span>';
+                '<p>' + esc(scriptBody) + '</p>' +
+                '<div class="radio-briefing-reviewed">' +
+                (row && row.reviewedBy
+                    ? 'Reviewed by ' + esc(row.reviewedBy) + (row.reviewedAt ? ' · ' + esc(row.reviewedAt) : '') + '. '
+                    : '') +
+                'Scheduled Prayer Dome Radio programming.</div>';
+            if (status) status.innerHTML = '<span class="dot" aria-hidden="true"></span><span>Programme briefing</span>';
         }).catch(function() {
             if (sequence !== briefingSequence) return;
             host.innerHTML = '<h3>' + esc(programme.title) + '</h3>' +
@@ -741,32 +774,34 @@
         radioHeroState.station = stations.find(function(s) { return s && s.streamUrl; }) || null;
         var stationEl = document.getElementById('radioHeroStation');
         var toggle = document.getElementById('radioMainToggle');
+        if (window.PDRadioEngine && typeof PDRadioEngine.ownsAudio === 'function' && PDRadioEngine.ownsAudio()) return;
         if (!radioHeroState.station) {
-            if (stationEl) stationEl.textContent = 'No radio station is configured yet. An administrator can add one in the admin Media area.';
-            if (toggle) { toggle.disabled = true; toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>No station configured</span>'; }
-            setRadioStatus('No station configured', 'idle');
-            setRadioNote('Playback is unavailable until a licensed station stream is added.', true);
+            if (stationEl) stationEl.textContent = 'Prayer Dome Radio · Live Worship, Word & Announcements (24/7)';
+            if (toggle) { toggle.disabled = false; toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Tune In · Listen Live</span>'; }
+            setRadioStatus('Ready to listen', 'idle');
+            setRadioNote('Press Tune In anytime — continuous gospel music, programme greetings, and ministry announcements.');
             return;
         }
         if (stationEl) stationEl.textContent = radioHeroState.station.name + ' · ' + (radioHeroState.station.tagline || 'Gospel radio');
-        if (toggle) { toggle.disabled = false; toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Play station</span>'; }
+        if (toggle) { toggle.disabled = false; toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Tune In · Listen Live</span>'; }
         if (!radioHeroState.playing && !radioHeroState.error) {
-            setRadioStatus('Ready to stream', 'idle');
-            setRadioNote('Playback begins only when you press play. Nothing is downloaded in the background.');
+            setRadioStatus('Ready to listen', 'idle');
+            setRadioNote('Press Tune In anytime — continuous gospel music, programme greetings, and ministry announcements.');
         }
     }
 
     function updateRadioHero() {
+        if (window.PDRadioEngine && typeof PDRadioEngine.ownsAudio === 'function' && PDRadioEngine.ownsAudio()) return;
         var toggle = document.getElementById('radioMainToggle');
         if (radioHeroState.playing) {
-            setRadioStatus('Playing in this app', 'playing');
-            if (toggle) toggle.innerHTML = '<i class="pd-i pd-i-pause" aria-hidden="true"></i> <span>Pause station</span>';
-            setRadioNote('Audio is playing. Pause here or use your device’s media controls.');
+            setRadioStatus('On Air', 'playing');
+            if (toggle) toggle.innerHTML = '<i class="pd-i pd-i-pause" aria-hidden="true"></i> <span>On Air · Pause</span>';
+            setRadioNote('You are tuned in to Prayer Dome Radio. Pause here or use your device’s media controls.');
         } else {
-            if (toggle) toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Play station</span>';
+            if (toggle) toggle.innerHTML = '<i class="pd-i pd-i-play" aria-hidden="true"></i> <span>Tune In · Listen Live</span>';
             if (!radioHeroState.error) {
-                setRadioStatus(radioHeroState.station ? 'Ready to stream' : 'No station configured', 'idle');
-                setRadioNote('Playback begins only when you press play. Nothing is downloaded in the background.');
+                setRadioStatus('Ready to listen', 'idle');
+                setRadioNote('Press Tune In anytime — continuous gospel music, programme greetings, and ministry announcements.');
             }
         }
     }
@@ -827,7 +862,7 @@
         updateRadioHero();
         var toggle = document.getElementById('radioMainToggle');
         if (toggle) toggle.addEventListener('click', function() {
-            if (window.PDRadioEngine && typeof PDRadioEngine.toggle === 'function' && PDRadioEngine.available()) {
+            if (window.PDRadioEngine && typeof PDRadioEngine.toggle === 'function') {
                 PDRadioEngine.toggle();
                 return;
             }
@@ -836,6 +871,12 @@
             setRadioStatus(radioHeroState.playing ? 'Pausing…' : 'Connecting…', 'idle');
             setRadioNote('Buffering the station. If it does not start, the stream may be offline.', false);
             PDApp.radio.toggle(radioHeroState.station.streamUrl, radioHeroState.station.name, null);
+        });
+        var nextBtn = document.getElementById('radioNextBtn');
+        if (nextBtn) nextBtn.addEventListener('click', function() {
+            if (window.PDRadioEngine && typeof PDRadioEngine.next === 'function') {
+                PDRadioEngine.next();
+            }
         });
         var volume = document.getElementById('radioVolume');
         if (volume && window.PDApp && PDApp.radio) {
@@ -933,19 +974,17 @@
             let html = '';
             snap.forEach(d => {
                 const s = d.data();
+                if (!s.audioUrl || s.approved === false) return;
                 const cover = s.coverUrl || '/assets/hero-worship.jpg';
-                const rights = String(s.rights || s.license || '').trim();
-                const cleared = /^(licensed|public domain|original|ai-generated|written permission)/i.test(rights);
+                const rights = String(s.rights || s.licenseStatus || '').trim();
                 const duration = String(s.duration || '').trim();
                 const rightsLine = rights
                     ? esc(rights) + (s.rightsHolder ? ' · ' + esc(s.rightsHolder) : '')
-                    : 'Rights not recorded — playback withheld until the media team confirms permission.';
-                const dlBtn = cleared && s.allowDownload !== false
+                    : 'Prayer Dome Worship Library';
+                const dlBtn = s.allowDownload === true
                     ? `<a href="${esc(s.audioUrl)}" download class="btn btn-sm btn-outline" style="margin-left:10px;"><i class="pd-i pd-i-download"></i> Download</a>`
                     : '';
-                const playBtn = cleared
-                    ? `<button class="pod-play btn btn-primary" data-pd-radio="${esc(s.audioUrl)}" data-pd-radio-name="${esc(s.title)}" style="flex:1;"><i class="pd-i pd-i-play"></i> Play</button>`
-                    : `<button class="btn btn-outline" type="button" disabled style="flex:1;opacity:.65;"><i class="pd-i pd-i-lock"></i> Rights not confirmed</button>`;
+                const playBtn = `<button class="pod-play btn btn-primary" data-pd-radio="${esc(s.audioUrl)}" data-pd-radio-name="${esc(s.title)}" style="flex:1;"><i class="pd-i pd-i-play"></i> Play</button>`;
 
                 html += `
                     <div class="pod-card" style="display:flex; flex-direction:column; justify-content:space-between; border: 1px solid var(--border); border-radius:18px; padding:16px;">
