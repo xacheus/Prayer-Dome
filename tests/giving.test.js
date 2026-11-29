@@ -21,11 +21,12 @@ const admin = read('admin.html');
 const givingAdmin = read('assets/pd-giving-admin.js');
 const billing = read('assets/pd-billing.js');
 const rules = read('firestore.rules');
-const storage = read('storage.rules');
 
 // ---- give page ------------------------------------------------------------
 assert.doesNotMatch(give, /firebase-functions|httpsCallable|getFunctions/,
   'the public give page must not load or call Cloud Functions');
+assert.doesNotMatch(give, /firebase-storage\.js|getStorage\(|uploadBytes\(/,
+  'the give page must use Cloudinary instead of Firebase Storage');
 assert.match(give, /getDoc\(doc\(db, 'settings', 'payments'\)\)/,
   'official payment methods must be read directly from Firestore');
 assert.match(give, /setDoc\(doc\(db, 'offerings', reference\)/,
@@ -39,7 +40,8 @@ assert.doesNotMatch(give, /status:\s*'received'|status:\s*'approved'/,
 for (const category of ['church-support', 'general-offering', 'missions', 'evangelism', 'building-projects', 'other']) {
   assert.ok(give.includes(`value="${category}"`), 'missing giving category: ' + category);
 }
-assert.match(give, /givingEvidence\//, 'receipts must go to the private giving evidence path');
+assert.match(give, /giving_evidence\//, 'receipts must go to the Cloudinary giving evidence folder');
+assert.match(give, /PDUpload\.upload/, 'give page must upload receipts through PDUpload (Cloudinary)');
 assert.doesNotMatch(give, /cardNumber|cardCvv|cardExpiry/,
   'the give page must never collect or store card details');
 assert.match(give, /Billing\.methodCheckoutUrl/,
@@ -53,7 +55,8 @@ assert.match(support, /setDoc\(doc\(db, 'offerings', reference\)/,
   'member giving must write the offering directly to Firestore');
 assert.match(support, /transactionReference: transactionReference/);
 assert.match(support, /status: 'pending'/);
-assert.match(support, /givingEvidence\//);
+assert.match(support, /giving_evidence\//);
+assert.doesNotMatch(support, /firebase-storage\.js|getStorage\(|uploadBytes\(/);
 assert.doesNotMatch(support, /cardNumber|cardCvv|cardExpiry/);
 
 // ---- admin console --------------------------------------------------------
@@ -81,8 +84,8 @@ assert.match(rules, /cardNumber|cardCvv/,
 assert.match(rules, /match \/givingAudit\/\{id\}/);
 assert.match(rules, /match \/settings\/payments \{\s*allow read: if true;/,
   'payment settings must be readable before sign-in');
-assert.match(storage, /match \/givingEvidence\/\{uid\}\/\{fileName\}/,
-  'giving receipts need a private storage rule');
+assert.equal(fs.existsSync(path.join(ROOT, 'storage.rules')), false,
+  'Firebase Storage rules must not exist once Cloudinary handles all uploads');
 
 // ---- hosted checkout model ------------------------------------------------
 assert.match(billing, /hosted-checkout/);

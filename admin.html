@@ -3918,14 +3918,12 @@
         import { getFirestore, collection, getDocs, getDoc, doc, updateDoc, setDoc, deleteDoc, deleteField, query, where, orderBy, startAfter, serverTimestamp, increment, addDoc, limit, onSnapshot, Timestamp, writeBatch, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
-        import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
         const firebaseConfig = { apiKey: "AIzaSyCxvql0r_aeerphxTA0UUedRppdBxGf7wo", authDomain: "prayer-dome.firebaseapp.com", projectId: "prayer-dome", storageBucket: "prayer-dome.firebasestorage.app", messagingSenderId: "198295153196", appId: "1:198295153196:web:1222b31948d7974ba3bf89" };
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
         const auth = getAuth(app);
         const cloudFunctions = getFunctions(app);
-        const storage = getStorage(app);
         // Billing actions are HTTP requests to Vercel with a verified Firebase
         // ID token. Non-money admin features below still use their callables.
         if (window.PDBillingClient) {
@@ -3942,9 +3940,6 @@
             auth,
             cloudFunctions,
             httpsCallable,
-            storage: {
-                storage, storageRef, uploadBytesResumable, getDownloadURL, deleteObject
-            },
             firestore: {
                 collection, getDocs, getDoc, doc, setDoc, addDoc, updateDoc,
                 deleteDoc, deleteField, query, where, orderBy, limit,

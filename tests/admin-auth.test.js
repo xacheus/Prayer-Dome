@@ -48,8 +48,7 @@ const MODULE_SOURCE = (() => {
     [/^\s*import \{([^}]+)\} from "[^"]*firebase-app\.js";/m, 'const {$1} = window.__fb.app;'],
     [/^\s*import \{([^}]+)\} from "[^"]*firebase-firestore\.js";/m, 'const {$1} = window.__fb.firestore;'],
     [/^\s*import \{([^}]+)\} from "[^"]*firebase-auth\.js";/m, 'const {$1} = window.__fb.auth;'],
-    [/^\s*import \{([^}]+)\} from "[^"]*firebase-functions\.js";/m, 'const {$1} = window.__fb.functions;'],
-    [/^\s*import \{ getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject \} from "[^"]*firebase-storage\.js";/m, 'const { getStorage, ref: storageRef, uploadBytesResumable, getDownloadURL, deleteObject } = window.__fb.storage;']
+    [/^\s*import \{([^}]+)\} from "[^"]*firebase-functions\.js";/m, 'const {$1} = window.__fb.functions;']
   ];
   let transformed = code;
   for (const [pattern, replacement] of replacements) {

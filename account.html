@@ -1959,6 +1959,84 @@
         const googleProvider = new GoogleAuthProvider();
         const sendRegistrationCodeCall = httpsCallable(cloudFunctions, 'sendRegistrationVerificationCode');
         const verifyRegistrationCodeCall = httpsCallable(cloudFunctions, 'verifyRegistrationCode');
+
+        function formatVerifyErrorMessage(error, fallbackMsg) {
+            const raw = error && error.message ? String(error.message).trim() : '';
+            const code = error && error.code ? String(error.code) : '';
+            if (!raw || /^internal$/i.test(raw) || code === 'functions/internal') {
+                return fallbackMsg || 'The email verification service could not be reached right now. Please try again or contact info@prayerdome.net.';
+            }
+            return raw;
+        }
+
+        async function callEmailVerifyApi(action, payload) {
+            const user = auth.currentUser;
+            if (!user) throw new Error('Please sign in first.');
+            const token = await user.getIdToken();
+            let response;
+            try {
+                response = await fetch('/api/email-verify', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+                });
+            } catch (networkErr) {
+                const err = new Error('Email verification endpoint unreachable.');
+                err.canFallback = true;
+                throw err;
+            }
+            let data = null;
+            try { data = await response.json(); } catch (e) {}
+            if (response.ok && data && data.ok) {
+                return { data: data };
+            }
+            const errObj = data && data.error ? data.error : null;
+            const err = new Error((errObj && errObj.message) || ('Verification request failed (' + response.status + ').'));
+            err.code = (errObj && errObj.code) || ('http-' + response.status);
+            if (errObj && errObj.details) err.details = errObj.details;
+            if (response.status === 404 || response.status === 405 || !data ||
+                (response.status === 503 && err.code === 'failed-precondition')) {
+                err.canFallback = true;
+            }
+            throw err;
+        }
+
+        async function sendRegistrationCodeWithFallback(payload) {
+            try {
+                return await callEmailVerifyApi('send', payload);
+            } catch (apiError) {
+                if (!apiError || !apiError.canFallback) throw apiError;
+                try {
+                    return await sendRegistrationCodeCall(payload);
+                } catch (fnError) {
+                    const msg = formatVerifyErrorMessage(fnError,
+                        apiError.code === 'failed-precondition' ? apiError.message : '');
+                    const wrapped = new Error(msg);
+                    if (fnError && fnError.details) wrapped.details = fnError.details;
+                    throw wrapped;
+                }
+            }
+        }
+
+        async function verifyRegistrationCodeWithFallback(payload) {
+            try {
+                return await callEmailVerifyApi('verify', payload);
+            } catch (apiError) {
+                if (!apiError || !apiError.canFallback) throw apiError;
+                try {
+                    return await verifyRegistrationCodeCall(payload);
+                } catch (fnError) {
+                    const msg = formatVerifyErrorMessage(fnError,
+                        apiError.code === 'failed-precondition' ? apiError.message : '');
+                    const wrapped = new Error(msg);
+                    if (fnError && fnError.details) wrapped.details = fnError.details;
+                    throw wrapped;
+                }
+            }
+        }
         const requestPasswordResetCall = httpsCallable(cloudFunctions, 'requestPasswordReset');
         const notifyNewLoginCall = httpsCallable(cloudFunctions, 'notifyNewLogin');
         const notifyPasswordChangedCall = httpsCallable(cloudFunctions, 'notifyPasswordChanged');
@@ -2173,7 +2251,7 @@
             // Every resend goes through the same server-side code service: a
             // six-digit code, a salted hash at rest and a ten-minute expiry.
             // No verification link is generated here.
-            const result = await sendRegistrationCodeCall({ name: user.displayName || '' });
+            const result = await sendRegistrationCodeWithFallback({ name: user.displayName || '' });
             const data = result && result.data ? result.data : {};
             if (data.sent) {
                 registrationEmail = user.email || '';
@@ -2194,7 +2272,7 @@
             if (!user || !user.email) throw new Error('Sign in to request a verification code.');
             registrationEmail = user.email;
             window.pdShowVerification(registrationEmail, opts.quiet ? 'Sending your verification code…' : 'Requesting a new code…');
-            const response = await sendRegistrationCodeCall({ name: user.displayName || '' });
+            const response = await sendRegistrationCodeWithFallback({ name: user.displayName || '' });
             const data = (response && response.data) || {};
             if (!data.sent) {
                 if (data.reason === 'already-verified') {
@@ -2237,7 +2315,7 @@
             if (button) button.disabled = true;
             window.pdSetVerifyStatus('Checking your code…');
             try {
-                await verifyRegistrationCodeCall({ code });
+                await verifyRegistrationCodeWithFallback({ code });
                 await auth.currentUser.reload();
                 registrationInProgress = false;
                 try { localStorage.removeItem(REG_PENDING_KEY); } catch (error) {}
@@ -2318,7 +2396,7 @@
             const code = String(input && input.value || '').replace(/\s+/g, '');
             if (!/^\d{6}$/.test(code)) return showToast('Enter the six-digit code from your email.', 'error');
             try {
-                await verifyRegistrationCodeCall({ code });
+                await verifyRegistrationCodeWithFallback({ code });
                 await auth.currentUser.reload();
                 closeModal('emailVerifyModal');
                 updateVerificationStatus();

@@ -2112,29 +2112,12 @@ async function savePaymentSettings(data, context) {
 }
 
 async function signedEvidenceUrl(data, context) {
-  const uid = requireAuth(context);
-  const path = text(data.path, 320);
-  if (!/^billingEvidence\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9._-]{1,140}$/.test(path)) {
-    fail('invalid-argument', 'That receipt path is not valid.');
-  }
-  const segments = path.split('/');
-  if (segments[1] !== uid && !(await isAdmin(uid))) {
-    fail('permission-denied', 'Only the owner or an administrator can open this receipt.');
-  }
-  try {
-    const file = admin.storage().bucket().file(path);
-    const [exists] = await file.exists();
-    if (!exists) fail('not-found', 'The receipt file could not be found.');
-    const [url] = await file.getSignedUrl({
-      action: 'read',
-      expires: Date.now() + 15 * 60 * 1000
-    });
+  requireAuth(context);
+  const url = text(data.url, 1200);
+  if (/^https:\/\//i.test(url)) {
     return { url, expiresIn: 900 };
-  } catch (error) {
-    if (error && error.code && String(error.code).indexOf('not-found') !== -1) throw error;
-    console.error('Signed receipt URL failed:', error.message);
-    fail('unavailable', 'The private receipt could not be opened right now.');
   }
+  fail('unavailable', 'Legacy Firebase Storage receipts are no longer hosted. Please upload a new receipt via Cloudinary.');
 }
 
 async function routeBilling(data, context) {
