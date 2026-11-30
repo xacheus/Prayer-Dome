@@ -41,7 +41,7 @@ workflows:
   web-verify:
     name: Website verification and public bundle
     max_build_duration: 60
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       node: 22
       vars:
@@ -78,7 +78,7 @@ workflows:
   android-debug:
     name: Android debug APK
     max_build_duration: 60
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       node: 22
       java: 21
@@ -116,7 +116,7 @@ workflows:
       - name: Add google-services.json when the variable is configured
         script: |
           if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+            node -e "require('fs').writeFileSync('android/app/google-services.json', Buffer.from((process.env.GOOGLE_SERVICES_JSON || '').replace(/\s+/g, ''), 'base64'))"
             echo "google-services.json added — native push notifications are enabled."
           else
             echo "No GOOGLE_SERVICES_JSON variable; the app keeps web push delivery."
@@ -124,7 +124,7 @@ workflows:
       - name: Configure release signing when the keystore is configured
         script: |
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
+            node -e "require('fs').writeFileSync('android/release.keystore', Buffer.from((process.env.ANDROID_KEYSTORE_BASE64 || '').replace(/\s+/g, ''), 'base64'))"
             cat > android/keystore.properties <<EOF
           storeFile=release.keystore
           storePassword=${ANDROID_KEYSTORE_PASSWORD}
@@ -151,7 +151,7 @@ workflows:
   android-release:
     name: Android release APK and AAB (version tag)
     max_build_duration: 90
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       node: 22
       java: 21
@@ -186,7 +186,7 @@ workflows:
       - name: Add google-services.json when the variable is configured
         script: |
           if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+            node -e "require('fs').writeFileSync('android/app/google-services.json', Buffer.from((process.env.GOOGLE_SERVICES_JSON || '').replace(/\s+/g, ''), 'base64'))"
             echo "google-services.json added — native push notifications are enabled."
           else
             echo "No GOOGLE_SERVICES_JSON variable; the app keeps web push delivery."
@@ -198,7 +198,7 @@ workflows:
             echo "Add the keystore variables (see mobile/CODEMAGIC.md) and retry."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
+          node -e "require('fs').writeFileSync('android/release.keystore', Buffer.from((process.env.ANDROID_KEYSTORE_BASE64 || '').replace(/\s+/g, ''), 'base64'))"
           cat > android/keystore.properties <<EOF
           storeFile=release.keystore
           storePassword=${ANDROID_KEYSTORE_PASSWORD}
@@ -232,8 +232,9 @@ workflows:
           AAB=$(find android/app/build/outputs/bundle/release -name '*.aab' | head -n 1)
           echo "APK: $APK"
           echo "AAB: $AAB"
-          if command -v apksigner >/dev/null 2>&1 && [ -n "$APK" ]; then
-            apksigner verify --print-certs "$APK" | head -n 5
+          APKSIGNER=$(command -v apksigner || find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/share/android-sdk}}/build-tools" -name apksigner 2>/dev/null | sort | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ] && [ -n "$APK" ]; then
+            "$APKSIGNER" verify --print-certs "$APK" | head -n 5
           fi
           if command -v jarsigner >/dev/null 2>&1 && [ -n "$AAB" ]; then
             jarsigner -verify "$AAB" | head -n 5

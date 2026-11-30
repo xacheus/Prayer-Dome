@@ -199,8 +199,9 @@ for (const name of expected) {
       step && typeof step.name === 'string' && step.name.trim() &&
       typeof step.script === 'string' && step.script.trim()),
     JSON.stringify(steps && steps.map((step) => step && step.name)));
-  t(`${name}: declares a build timeout and an instance type`,
-    Number(workflow.max_build_duration) > 0 && typeof workflow.instance_type === 'string');
+  t(`${name}: declares a build timeout and a free-plan instance type`,
+    Number(workflow.max_build_duration) > 0 && workflow.instance_type === 'mac_mini_m2',
+    JSON.stringify(workflow.instance_type));
   const text = allScriptText(workflow);
   const unknown = npmScriptsUsed(text).filter((script) => script !== 'ci' && script !== 'test' && !pkg.scripts[script]);
   t(`${name}: only calls npm scripts that exist in package.json`, unknown.length === 0, unknown.join(', '));
@@ -286,7 +287,9 @@ if (releaseWorkflow) {
   t('android-release builds a clean signed APK and AAB',
     /clean bundleRelease assembleRelease/.test(text));
   t('android-release verifies the produced signatures',
-    text.includes('apksigner verify') && text.includes('jarsigner -verify'));
+    text.includes('apksigner') && text.includes('verify --print-certs') && text.includes('jarsigner -verify'));
+  t('codemagic.yaml uses portable base64 decoding for macOS and Linux',
+    !/base64 --decode/.test(rawConfig));
 }
 
 /* ------------------------------------------------- docs, secrets and hygiene */
