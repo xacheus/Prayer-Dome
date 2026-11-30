@@ -757,6 +757,8 @@ service cloud.firestore {
       allow get: if isActivePastor() && getPastorDoc().get('teamMemberId', '') == id;
       // Field validation belongs with authorization: a malformed write from a
       // compromised admin session must not be able to break the public page.
+      // slug is the public /team/<slug> address: lowercase, URL-safe, bounded.
+      // previousSlugs holds retired addresses (redirects), capped the same.
       allow create: if isAdmin() &&
         request.resource.data.name is string &&
         request.resource.data.name.size() > 0 &&
@@ -764,6 +766,14 @@ service cloud.firestore {
         request.resource.data.status in ['active', 'inactive', 'deceased', 'former'] &&
         request.resource.data.published is bool &&
         request.resource.data.priority is number &&
+        (!('slug' in request.resource.data) ||
+          (request.resource.data.slug is string &&
+            request.resource.data.slug.size() > 0 &&
+            request.resource.data.slug.size() <= 80 &&
+            request.resource.data.slug.matches('[a-z0-9]([a-z0-9-]*[a-z0-9])?'))) &&
+        (!('previousSlugs' in request.resource.data) ||
+          (request.resource.data.previousSlugs is list &&
+            request.resource.data.previousSlugs.size() <= 25)) &&
         (!('title' in request.resource.data) ||
           (request.resource.data.title is string && request.resource.data.title.size() <= 100)) &&
         (!('role' in request.resource.data) ||
@@ -789,6 +799,14 @@ service cloud.firestore {
         request.resource.data.status in ['active', 'inactive', 'deceased', 'former'] &&
         request.resource.data.published is bool &&
         request.resource.data.priority is number &&
+        (!('slug' in request.resource.data) ||
+          (request.resource.data.slug is string &&
+            request.resource.data.slug.size() > 0 &&
+            request.resource.data.slug.size() <= 80 &&
+            request.resource.data.slug.matches('[a-z0-9]([a-z0-9-]*[a-z0-9])?'))) &&
+        (!('previousSlugs' in request.resource.data) ||
+          (request.resource.data.previousSlugs is list &&
+            request.resource.data.previousSlugs.size() <= 25)) &&
         (!('title' in request.resource.data) ||
           (request.resource.data.title is string && request.resource.data.title.size() <= 100)) &&
         (!('role' in request.resource.data) ||

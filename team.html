@@ -683,6 +683,26 @@
             color: var(--accent-green);
             margin-bottom: 2px;
         }
+        .team-profile-cta { margin-top: 12px; }
+        .team-profile-view {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: .78rem;
+            font-weight: 800;
+            letter-spacing: .02em;
+            color: #ffffff;
+            text-decoration: none;
+            background: linear-gradient(135deg, #0A4D9B 0%, #093f7f 100%);
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 999px;
+            padding: 9px 18px;
+            box-shadow: 0 10px 22px -12px rgba(10,77,155,.55);
+            transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+        }
+        .team-profile-view:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 14px 28px -12px rgba(10,77,155,.6); text-decoration: none; }
+        .team-profile-view:focus-visible { outline: 2px solid var(--gold-accent, #d4af37); outline-offset: 2px; }
+        .team-profile-view .pd-i-arrow-right { font-size: .78rem; }
         .team-card-foot {
             display: flex;
             align-items: center;
@@ -1290,9 +1310,12 @@
                         <div class="team-badges">${badges.join('')}</div>
                         ${memorialBlock}
                         ${email}
+                        <div class="team-profile-cta">
+                            <a class="team-profile-view" href="/team/${escTeam(slug)}" aria-label="View ${escTeam(member.name)}'s public profile"><i class="pd-i pd-i-user-round" aria-hidden="true"></i> View Profile <i class="pd-i pd-i-arrow-right" aria-hidden="true"></i></a>
+                        </div>
                         <div class="team-card-foot">
                             <div class="team-social">
-                                <a href="#" onclick="shareTeamMember('${safeName}');return false;" aria-label="Share ${escTeam(member.name)}"><i class="pd-i pd-i-share-2"></i></a>
+                                <a href="#" onclick="shareTeamMember('${safeName}','${escTeam(slug)}');return false;" aria-label="Share ${escTeam(member.name)}'s profile"><i class="pd-i pd-i-share-2"></i></a>
                                 <a href="#" onclick="prayForMember('${safeName}');return false;" aria-label="Pray for ${escTeam(member.name)}"><i class="pd-i pd-i-hands-praying"></i></a>
                                 ${memorial
                                     ? `<a href="#" onclick="rememberMember('${safeName}');return false;" aria-label="Honour the memory of ${escTeam(member.name)}"><i class="pd-i pd-i-feather"></i></a>`
@@ -1394,13 +1417,22 @@
             try { confetti({ particleCount: 30, spread: 50, origin: { y: 0.6 } }); } catch (e) {}
         };
 
-        window.shareTeamMember = function(name) {
-            const text = `Join me in supporting ${name} at Prayer Dome Ministry! #PrayerDome`;
+        window.shareTeamMember = function(name, slug) {
+            const cleanSlug = String(slug || '').trim().toLowerCase();
+            const url = cleanSlug
+                ? (window.location.origin + '/team/' + encodeURIComponent(cleanSlug))
+                : (window.location.origin + '/team');
+            const text = `Meet ${name} at Prayer Dome Ministry — see their public profile. #PrayerDome`;
+            const payload = { title: name + ' — Prayer Dome', text: text, url: url };
             if (navigator.share) {
-                navigator.share({ title: 'Prayer Dome Team', text: text });
+                navigator.share(payload).catch(() => {});
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => showToast('Profile link copied', 'success'), () => showToast('Could not copy the link', 'error'));
             } else {
-                navigator.clipboard.writeText(text);
-                showToast(`Shared ${name} profile!`, 'success');
+                const area = document.createElement('textarea');
+                area.value = url; document.body.appendChild(area); area.select();
+                try { document.execCommand('copy'); showToast('Profile link copied', 'success'); } catch (e) { showToast('Could not copy the link', 'error'); }
+                document.body.removeChild(area);
             }
         };
 

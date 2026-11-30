@@ -6,7 +6,7 @@
  *   • Granular role-based & custom permissions (excluding finance/admin/system)
  *   • Ministry hierarchy (HQ -> Country -> District -> Church -> Pastor)
  *   • Report & approval submission statuses and validation
- *   • Slug generation for public /pastors/<slug> profile links
+ *   • Slug generation for public /team/<slug> profile links
  *
  * Works in browsers (window.PDPastor) and Node.js (module.exports).
  */

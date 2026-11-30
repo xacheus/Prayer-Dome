@@ -559,6 +559,32 @@
             margin: 0 0 14px;
             overflow-wrap: break-word;
         }
+        .admin-team-url-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: -4px 0 10px;
+        }
+        .admin-team-url-preview {
+            flex: 1 1 220px;
+            min-width: 0;
+            font-size: .74rem;
+            color: var(--accent-green);
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color, #e2e8f0);
+            border-radius: 10px;
+            padding: 9px 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            user-select: all;
+        }
+        .admin-team-url-preview.is-conflict {
+            color: #b91c1c;
+            border-color: #fecaca;
+            background: #fef2f2;
+        }
         .admin-team-error {
             display: none;
             background: #fef2f2;
@@ -3534,7 +3560,7 @@
                     <div class="admin-team-section" style="background:var(--bg-panel);">
                         <h4>Identity</h4>
                         <label class="admin-team-field">Full name *
-                            <input type="text" id="teamMemberName" class="form-control" maxlength="80" placeholder="e.g. Pastor Philmon Gumbi" autocomplete="off">
+                            <input type="text" id="teamMemberName" class="form-control" maxlength="80" placeholder="e.g. Pastor Philmon Gumbi" autocomplete="off" oninput="autoSlugFromName()">
                         </label>
                         <div class="admin-team-grid">
                             <label class="admin-team-field">Position / title *
@@ -3562,6 +3588,20 @@
                                 <input type="date" id="teamMemberDateJoined" class="form-control">
                             </label>
                         </div>
+                    </div>
+
+                    <div class="admin-team-section" style="background:var(--bg-panel);">
+                        <h4>Public profile URL</h4>
+                        <p class="admin-team-hint" style="margin:0 0 8px;">Every published member has a permanent, shareable address: <strong>prayerdome.net/team/&lt;slug&gt;</strong>. It is generated automatically from the name — you can adjust it before saving. Changing the slug of a published profile keeps the old address as a redirect to the new one.</p>
+                        <label class="admin-team-field">URL slug <span style="font-weight:400;color:var(--text-sub);">(lowercase letters, numbers and dashes)</span>
+                            <input type="text" id="teamMemberSlug" class="form-control" maxlength="80" placeholder="pastor-philmon-gumbi" autocomplete="off" autocapitalize="none" spellcheck="false" oninput="onTeamMemberSlugInput()">
+                        </label>
+                        <div class="admin-team-url-row">
+                            <code id="teamMemberUrlPreview" class="admin-team-url-preview">https://prayerdome.net/team/…</code>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="copyTeamMemberUrl()" title="Copy the public profile URL"><i class="pd-i pd-i-copy"></i> Copy</button>
+                            <a class="btn btn-outline btn-sm" id="teamMemberPreviewBtn" href="/team" target="_blank" rel="noopener" title="Open the live public profile"><i class="pd-i pd-i-external-link"></i> Preview</a>
+                        </div>
+                        <p class="admin-team-hint" id="teamMemberSlugState" style="margin:0;"></p>
                     </div>
 
                     <div class="admin-team-section" style="background:var(--bg-panel);">
@@ -6940,6 +6980,9 @@ window.toggleDarkMode = function() {
                     ${member.responsibilities ? `<div class="admin-team-meta" style="line-height:1.55;"><strong style="color:var(--text-main);">Responsibilities:</strong> ${escapeHTML(member.responsibilities)}</div>` : ''}
                     ${status === 'deceased' && member.memorialMessage ? `<div class="admin-team-meta" style="line-height:1.55;"><i class="pd-i pd-i-heart" style="color:#a67c00;"></i> ${escapeHTML(member.memorialMessage)}</div>` : ''}
                     <div class="admin-team-actions">
+                        ${member.published
+                            ? `<a class="btn btn-sm btn-outline" href="/team/${encodeURIComponent(member.slug || PDTeam.slugOf(member.name || ''))}" target="_blank" rel="noopener" title="Open the live public profile"><i class="pd-i pd-i-external-link"></i> View</a>`
+                            : `<span class="btn btn-sm btn-outline" style="opacity:.5;cursor:default;" title="Publish the profile to view it publicly"><i class="pd-i pd-i-eye-off"></i> Unpublished</span>`}
                         <button class="btn btn-sm btn-primary" type="button" onclick="openAdminTeamMember('${member.id}')"><i class="pd-i pd-i-pen"></i> Edit</button>
                         <button class="btn btn-sm btn-outline" type="button" onclick="setTeamMemberPublished('${member.id}', ${member.published ? 'false' : 'true'})">
                             <i class="pd-i ${member.published ? 'pd-i-eye-off' : 'pd-i-globe'}"></i> ${member.published ? 'Unpublish' : 'Publish'}
@@ -6964,6 +7007,104 @@ window.toggleDarkMode = function() {
             const el = document.getElementById(id);
             return !!(el && el.checked);
         }
+
+        /* ---------- public profile URL (/team/<slug>) ----------
+         * The slug is generated from the name on creation and stays exactly
+         * as stored afterwards; editing it of its own accord would move the
+         * public URL, so only a direct edit of the slug field changes it.
+         * Changing it for a published profile retires the old address into
+         * `previousSlugs`, which the public endpoint 301-redirects. */
+        let teamSlugTouched = false;
+
+        // Sanitizer for the slug FIELD — unlike PDTeam.slugOf (which strips
+        // ministry titles to derive a slug from a name), this keeps the slug
+        // exactly as typed, only making it URL-safe.
+        function sanitizeSlug(value) {
+            return String(value || '')
+                .trim().toLowerCase()
+                .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 80);
+        }
+
+        function teamSlugField() { return document.getElementById('teamMemberSlug'); }
+
+        function slugConflict(slug, exceptId) {
+            if (!slug) return null;
+            // A slug may clash with a live address or a retired one: an exact
+            // slug match would shadow that member's 301 redirect forever, so
+            // both are conflicts.
+            return adminTeamCache.find(m => {
+                if (m.id === exceptId) return false;
+                const current = String(m.slug || PDTeam.slugOf(m.name || ''));
+                if (current === slug) return true;
+                const previous = Array.isArray(m.previousSlugs) ? m.previousSlugs : [];
+                return previous.indexOf(slug) >= 0;
+            }) || null;
+        }
+
+        function teamUrlFor(slug) { return 'https://prayerdome.net/team/' + slug; }
+
+        function updateTeamUrlPreview() {
+            const field = teamSlugField();
+            const preview = document.getElementById('teamMemberUrlPreview');
+            const state = document.getElementById('teamMemberSlugState');
+            const previewBtn = document.getElementById('teamMemberPreviewBtn');
+            const slug = sanitizeSlug(field ? field.value : '');
+            const conflict = slugConflict(slug, adminTeamEditingId);
+            if (preview) {
+                preview.textContent = slug ? teamUrlFor(slug) : 'https://prayerdome.net/team/…';
+                preview.classList.toggle('is-conflict', !!conflict);
+            }
+            if (state) {
+                if (conflict) {
+                    const isLive = String(conflict.slug || PDTeam.slugOf(conflict.name || '')) === slug;
+                    state.textContent = isLive
+                        ? 'This address is already used by ' + (conflict.name || 'another member') + '. Choose a different slug.'
+                        : 'This address was previously used by ' + (conflict.name || 'another member') + ' and is kept as a redirect. Choose a different slug.';
+                    state.style.color = conflict ? '#b91c1c' : '';
+                } else {
+                    state.textContent = slug ? 'Available — the profile will be reachable at this address once published.' : 'Generated automatically from the name.';
+                    state.style.color = '';
+                }
+            }
+            if (previewBtn) previewBtn.href = slug ? '/team/' + encodeURIComponent(slug) : '/team';
+            return slug;
+        }
+
+        window.onTeamMemberSlugInput = function() {
+            teamSlugTouched = true;
+            const field = teamSlugField();
+            if (field) field.value = sanitizeSlug(field.value);
+            updateTeamUrlPreview();
+        };
+
+        window.autoSlugFromName = function() {
+            if (teamSlugTouched || adminTeamEditingId) return;
+            const field = teamSlugField();
+            if (field) field.value = PDTeam.slugOf(teamFormValue('teamMemberName'));
+            updateTeamUrlPreview();
+        };
+
+        window.copyTeamMemberUrl = function() {
+            const field = teamSlugField();
+            const slug = sanitizeSlug(field ? field.value : '') || PDTeam.slugOf(teamFormValue('teamMemberName'));
+            if (!slug) return toast('Enter the member’s name first', 'error');
+            const url = teamUrlFor(slug);
+            const done = () => toast('Profile URL copied', 'success');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(done, done);
+            } else {
+                const area = document.createElement('textarea');
+                area.value = url;
+                area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+                document.body.appendChild(area);
+                area.select();
+                try { document.execCommand('copy'); done(); } catch (e) { toast('Could not copy the link', 'error'); }
+                document.body.removeChild(area);
+            }
+        };
 
         window.toggleTeamLateFields = function() {
             const status = document.getElementById('teamMemberStatus');
@@ -7014,6 +7155,9 @@ window.toggleDarkMode = function() {
             set('teamMemberResponsibilities', member?.responsibilities);
             set('teamMemberScripture', member?.scripture);
             set('teamMemberImageUrl', member?.image);
+            set('teamMemberSlug', member ? (member.slug || PDTeam.slugOf(member.name || '')) : '');
+            teamSlugTouched = !!member;
+            updateTeamUrlPreview();
             set('teamMemberStatus', member?.status || 'active');
             set('teamMemberPriority', member ? member.priority : (adminTeamCache.length ? Math.max(...adminTeamCache.map(m => Number(m.priority) || 0)) + 1 : 1));
             check('teamMemberPublished', member ? member.published !== false : true);
@@ -7083,9 +7227,20 @@ window.toggleDarkMode = function() {
             if (emailPublic && !email) return showError('Add an email address before showing it publicly, or turn off “Show the email address”.');
 
             const maxPriority = adminTeamCache.reduce((max, m) => Math.max(max, Number(m.priority) || 0), 0);
+            const slug = sanitizeSlug(teamFormValue('teamMemberSlug')) || PDTeam.slugOf(name);
+            const slugClash = slugConflict(slug, adminTeamEditingId);
+            if (slugClash) return showError('The address /team/' + slug + ' is already used by “' + (slugClash.name || 'another member') + '” (live or retired address). Choose a different slug — existing public links are never overwritten.');
+            // A renamed-or-re-slugged published profile keeps its old address
+            // alive as a redirect (handled by the public profile endpoint).
+            let previousSlugs = (current && Array.isArray(current.previousSlugs)) ? current.previousSlugs.slice() : [];
+            if (current && current.slug && current.slug !== slug && previousSlugs.indexOf(current.slug) < 0) {
+                previousSlugs = previousSlugs.concat([current.slug]).slice(-25);
+            }
             const record = {
                 id: adminTeamEditingId || '',
                 name,
+                slug,
+                previousSlugs,
                 title,
                 role: teamFormValue('teamMemberRole'),
                 department: teamFormValue('teamMemberDepartment'),

@@ -70,14 +70,6 @@
       "destination": "/pastor-portal.html"
     },
     {
-      "source": "/pastors",
-      "destination": "/team.html"
-    },
-    {
-      "source": "/pastors/:slug",
-      "destination": "/team.html?pastor=:slug"
-    },
-    {
       "source": "/resource-view",
       "destination": "/resource-view.html"
     },
@@ -226,6 +218,10 @@
       "destination": "/team.html"
     },
     {
+      "source": "/team/:slug",
+      "destination": "/api/system?op=team-profile&slug=:slug"
+    },
+    {
       "source": "/contact",
       "destination": "/contact.html"
     },
@@ -329,6 +325,16 @@
       "source": "/pray",
       "destination": "/prayer",
       "permanent": true
+    },
+    {
+      "source": "/pastors",
+      "destination": "/team",
+      "permanent": true
+    },
+    {
+      "source": "/pastors/:slug",
+      "destination": "/team/:slug",
+      "permanent": true
     }
   ],
   "headers": [
@@ -371,6 +377,15 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/team/:slug",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
         }
       ]
     },

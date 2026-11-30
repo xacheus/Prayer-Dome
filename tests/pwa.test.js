@@ -423,7 +423,8 @@ t('the retry button exists and is only shown while the check is unresolved',
     window.PDApp.resolveNativePath('/prayer?tab=wall#top') === '/prayer.html?tab=wall#top' &&
     window.PDApp.resolveNativePath('/academy') === '/lessons.html' &&
     window.PDApp.resolveNativePath('/pastor') === '/pastor-portal.html' &&
-    window.PDApp.resolveNativePath('/pastors/mark-banda') === '/team.html?pastor=mark-banda' &&
+    window.PDApp.resolveNativePath('/team/pastor-mark-banda') === '/team-profile.html?slug=pastor-mark-banda' &&
+    window.PDApp.resolveNativePath('/pastors/mark-banda') === '/team-profile.html?slug=mark-banda' &&
     window.PDApp.resolveNativePath('/lesson/prayer-101') === '/lesson.html?id=prayer-101' &&
     window.PDApp.resolveNativePath('/share?title=hi') === '/share-intake.html?title=hi' &&
     window.PDApp.resolveNativePath('/api/verify?id=PD-1') === '/api/verify?id=PD-1');

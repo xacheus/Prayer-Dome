@@ -167,6 +167,10 @@
         "destination": "/team.html"
       },
       {
+        "source": "/team/**",
+        "destination": "/team-profile.html"
+      },
+      {
         "source": "/contact",
         "destination": "/contact.html"
       },
@@ -197,14 +201,6 @@
       {
         "source": "/pastor",
         "destination": "/pastor-portal.html"
-      },
-      {
-        "source": "/pastors",
-        "destination": "/team.html"
-      },
-      {
-        "source": "/pastors/**",
-        "destination": "/team.html"
       },
       {
         "source": "/sermons",
@@ -268,6 +264,16 @@
       {
         "source": "/pray",
         "destination": "/prayer",
+        "type": 301
+      },
+      {
+        "source": "/pastors",
+        "destination": "/team",
+        "type": 301
+      },
+      {
+        "source": "/pastors/:slug",
+        "destination": "/team/:slug",
         "type": 301
       }
     ],
