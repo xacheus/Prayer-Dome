@@ -92,7 +92,12 @@ try {
 // retires the old shell so the corrected launch and email-admin assets load.
 // v58 — real Prayer Dome notification badge logo and serverless ID verification support.
 // v59 — PWA widget template/data precache and widget lifecycle support.
-const CACHE_NAME = 'prayer-dome-v59';
+// v60 — the app layer gained the permission-first location flow (branded
+// Allow sheet, tap-to-ask card, IP fallback) and re-registers after a push
+// subscription rotation. The new cache name retires the copy installed
+// members already have, so background delivery and the Allow Location sheet
+// arrive without reinstalling anything.
+const CACHE_NAME = 'prayer-dome-v60';
 
 // Shell assets worth having available offline.
 const PRECACHE = [

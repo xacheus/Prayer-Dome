@@ -101,6 +101,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Location, when the member taps Allow on the home-page card or in the
+         branded sheet. Capacitor's WebView asks for these at runtime; without
+         the declarations Android refuses silently. This ships with the next
+         build — the website and installed PWA already request location from
+         the member's browser (or not at all when declined). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- The verse widget re-arms its four daily refresh alarms after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

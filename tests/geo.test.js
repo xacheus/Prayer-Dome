@@ -127,6 +127,89 @@ function makeWindow(fetchImpl, urls) {
   /* ---------- 7. flagEmoji helper ---------- */
   t('flagEmoji builds regional-indicator flags', w5.PDApp.geo.flagEmoji('zm') === '🇿🇲' && w5.PDApp.geo.flagEmoji('IE') === '🇮🇪');
 
+  /* ---------- 8. permission-first flow: never prompt without a tap ---------- */
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  function makeLocationWindow({ permission, fix } = {}) {
+    const dom = new JSDOM('<!doctype html><html><body>'
+      + '<div class="pd-location-card" id="pdLocationCard">'
+      +   '<div class="pd-location-pin"><i></i></div>'
+      +   '<div class="pd-location-info"><span class="pd-location-label">You are worshipping from</span>'
+      +     '<div class="pd-location-name" id="pdLocationName">Detecting…</div>'
+      +     '<div class="pd-location-coords" id="pdLocationSub"></div>'
+      +   '</div>'
+      +   '<button class="pd-location-allow" id="pdLocationAllow" hidden>Allow</button>'
+      +   '<button class="pd-location-retry" id="pdLocationRetry"></button>'
+      + '</div>'
+      + '</body></html>', { url: 'https://prayerdome.net/', runScripts: 'outside-only' });
+    const w = dom.window;
+    w.requestAnimationFrame = (cb) => { cb(w.performance.now()); return 1; };
+    w.cancelAnimationFrame = () => {};
+    w.fetch = () => Promise.reject(new Error('offline')); // IP lookup fails deterministically
+    let geoCalls = 0;
+    const fakeFix = { coords: { latitude: -15.4167, longitude: 28.2833 } };
+    Object.defineProperty(w.navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition(ok) {
+          geoCalls += 1;
+          if (fix !== 'error') ok(fakeFix);
+        }
+      }
+    });
+    Object.defineProperty(w.navigator, 'permissions', {
+      configurable: true,
+      value: { query: () => Promise.resolve({ state: permission || 'default' }) }
+    });
+    w.eval(APP);
+    return { w, geoCalls: () => geoCalls };
+  }
+
+  const p8 = makeLocationWindow({ permission: 'default' });
+  await tick(); await tick();
+  t('no sensor request fires on page load', p8.geoCalls() === 0);
+  t('the Allow button is offered when permission is undecided', p8.w.document.getElementById('pdLocationAllow').hidden === false);
+  t('the card asks, it does not demand', p8.w.document.getElementById('pdLocationName').textContent === 'Allow location?');
+  await p8.w.PDApp.location.requestPermission();
+  await tick(); await tick();
+  t('a member tap is what reaches the sensor', p8.geoCalls() === 1);
+  t('the precise fix renders and hides Allow',
+    p8.w.document.getElementById('pdLocationName').textContent === '-15.417, 28.283' &&
+    p8.w.document.getElementById('pdLocationAllow').hidden === true);
+
+  const p9 = makeLocationWindow({ permission: 'denied' });
+  await tick(); await tick();
+  t('denied members are never prompted either', p9.geoCalls() === 0);
+  t('denied falls back to the approximate, no-permission answer',
+    /Global Network/.test(p9.w.document.getElementById('pdLocationName').textContent) &&
+    /blocked/.test(p9.w.document.getElementById('pdLocationSub').textContent));
+  t('the Allow button is hidden when permission is blocked', p9.w.document.getElementById('pdLocationAllow').hidden === true);
+
+  const p10 = makeLocationWindow({ permission: 'granted' });
+  await tick(); await tick(); await tick();
+  t('granted refreshes silently on load', p10.geoCalls() === 1);
+  t('granted fix renders without a tap', p10.w.document.getElementById('pdLocationName').textContent === '-15.417, 28.283');
+
+  /* The branded sheet: shown once, remembered on dismiss, Allow reaches the sensor. */
+  const p11 = makeLocationWindow({ permission: 'default' });
+  await tick(); await tick();
+  p11.w.PDApp.location.showAllowPop();
+  const pop = p11.w.document.getElementById('pdLocationPop');
+  t('the branded Allow sheet appears', !!pop);
+  const allowBtn = pop && pop.querySelector('[data-action="enable"]');
+  if (allowBtn) allowBtn.click();
+  t('tapping Allow on the sheet asks the device', p11.geoCalls() === 1);
+  await new Promise((r) => setTimeout(r, 300));
+  t('the sheet closes after the choice', !p11.w.document.getElementById('pdLocationPop'));
+
+  const p12 = makeLocationWindow({ permission: 'default' });
+  await tick(); await tick();
+  p12.w.PDApp.location.showAllowPop();
+  const laterBtn = p12.w.document.getElementById('pdLocationPop').querySelector('[data-action="dismiss"]');
+  laterBtn.click();
+  t('Not now remembers the choice', p12.w.localStorage.getItem('pd_location_pop_dismissed') === 'true');
+  t('Not now never reaches the sensor', p12.geoCalls() === 0);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
