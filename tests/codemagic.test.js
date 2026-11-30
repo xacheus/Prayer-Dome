@@ -236,6 +236,9 @@ for (const name of ['android-debug', 'android-release']) {
     text.includes('assembleDebug') || text.includes('bundleRelease'));
   t(`${name}: pins Node 22 and Java 21`, String(env.node) === '22' && String(env.java) === '21',
     JSON.stringify(env));
+  t(`${name}: imports the Codemagic Main variable group`,
+    Array.isArray(env.groups) && env.groups.includes('Main'),
+    JSON.stringify(env.groups));
   t(`${name}: caches Gradle and npm downloads`,
     Array.isArray((workflow.cache || {}).cache_paths) &&
     (workflow.cache.cache_paths || []).some((entry) => entry.includes('.gradle')));
