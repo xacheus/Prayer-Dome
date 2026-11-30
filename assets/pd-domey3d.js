@@ -894,10 +894,11 @@
       } else {
         state.blink.closed = approach(state.blink.closed, 0, step, 0.08);
       }
-      // Occasional micro-saccades make the gaze feel alive
-      if (Math.random() < 0.004 * speed) {
-        state.gaze.x = clamp((Math.random() - 0.5) * 0.6, -1, 1);
-        state.gaze.y = clamp((Math.random() - 0.5) * 0.4, -1, 1);
+      // Occasional micro-saccades near centre make the resting gaze feel alive
+      // without clobbering an explicit look() target.
+      if (!calm && Math.abs(state.gaze.x) < 0.35 && Math.abs(state.gaze.y) < 0.35 && Math.random() < 0.004 * speed) {
+        state.gaze.x = clamp((Math.random() - 0.5) * 0.5, -0.34, 0.34);
+        state.gaze.y = clamp((Math.random() - 0.5) * 0.35, -0.34, 0.34);
       }
       var surprise = state.state === 'celebrating' ? 1.10 : (state.state === 'thinking' ? 0.95 : 1);
       var bored = state.state === 'listening' ? 0.97 : 1;
