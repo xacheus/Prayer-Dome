@@ -82,11 +82,45 @@ public class MainActivity extends BridgeActivity {
         String host = data.getHost();
         if (!"prayerdome.net".equalsIgnoreCase(host) && !"www.prayerdome.net".equalsIgnoreCase(host)) return;
         String path = data.getEncodedPath();
-        if (path == null || path.isEmpty()) path = "/";
-        if ("/widgets".equalsIgnoreCase(path)) path = "/widgets.html";
+        if (path == null || path.isEmpty() || "/".equals(path) || "/index".equalsIgnoreCase(path)) {
+            path = "/index.html";
+        } else {
+            if (path.length() > 1 && path.endsWith("/")) {
+                path = path.substring(0, path.length() - 1);
+            }
+            String lower = path.toLowerCase();
+            if ("/widgets".equals(lower) || "/lock-screen-verse".equals(lower)) path = "/widgets.html";
+            else if ("/pastor".equals(lower)) path = "/pastor-portal.html";
+            else if ("/pastors".equals(lower)) path = "/team.html";
+            else if ("/academy".equals(lower) || "/teaching".equals(lower)) path = "/lessons.html";
+            else if ("/prayer-wall".equals(lower)) path = "/prayer.html";
+            else if ("/assistant".equals(lower)) path = "/ai-prayer.html";
+            else if ("/scripture-studio".equals(lower)) path = "/ai-video.html";
+            else if ("/giving".equals(lower)) path = "/give.html";
+            else if ("/sermon".equals(lower) || "/sermons-center".equals(lower)) path = "/sermons.html";
+            else if ("/bible-translation".equals(lower)) path = "/translate.html";
+            else if ("/share".equals(lower)) path = "/share-intake.html";
+            else if (lower.startsWith("/pastors/")) {
+                String slug = path.substring("/pastors/".length());
+                path = "/team.html";
+                if (!slug.isEmpty()) {
+                    String q = data.getEncodedQuery();
+                    path = path + "?pastor=" + Uri.encode(slug) + (q != null && !q.isEmpty() ? "&" + q : "");
+                }
+            } else if (lower.startsWith("/lesson/")) {
+                String id = path.substring("/lesson/".length());
+                path = "/lesson.html";
+                if (!id.isEmpty()) {
+                    String q = data.getEncodedQuery();
+                    path = path + "?id=" + Uri.encode(id) + (q != null && !q.isEmpty() ? "&" + q : "");
+                }
+            } else if (!lower.startsWith("/api/") && !lower.startsWith("/assets/") && !path.substring(path.lastIndexOf('/') + 1).contains(".")) {
+                path = path + ".html";
+            }
+        }
         String route = path;
         String query = data.getEncodedQuery();
-        if (query != null && !query.isEmpty()) route = route + "?" + query;
+        if (query != null && !query.isEmpty() && !route.contains("?")) route = route + "?" + query;
         String fragment = data.getEncodedFragment();
         if (fragment != null && !fragment.isEmpty()) route = route + "#" + fragment;
         intent.putExtra("pd_route", route);

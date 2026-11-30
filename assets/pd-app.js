@@ -1942,6 +1942,7 @@
         push.addListener('pushNotificationActionPerformed', function (action) {
           var data = (action && action.notification && action.notification.data) || {};
           var target = data.url || data.link || '/notifications';
+          if (pwa.isNativeApp()) target = pwa.resolveNativePath(target);
           try { window.location.assign(target); } catch (e) { /* stays put */ }
         });
       } catch (e) { /* ignore */ }
@@ -2189,7 +2190,9 @@
           var id = el.getAttribute('data-id');
           notifications.markRead(id);
           var item = notifications.items.filter(function (n) { return n.id === id; })[0];
-          if (item && item.link && item.link !== '#') window.location.href = item.link;
+          if (item && item.link && item.link !== '#') {
+            window.location.href = pwa.isNativeApp() ? pwa.resolveNativePath(item.link) : item.link;
+          }
         });
       });
     },
@@ -3730,6 +3733,102 @@
         }).catch(function () { return false; });
       } catch (e) { return Promise.resolve(false); }
     },
+    resolveNativePath: function (rawUrl) {
+      if (!rawUrl || typeof rawUrl !== 'string') return '/';
+      var aliases = {
+        '/': '/index.html',
+        '/index': '/index.html',
+        '/share': '/share-intake.html',
+        '/pastor': '/pastor-portal.html',
+        '/pastors': '/team.html',
+        '/academy': '/lessons.html',
+        '/teaching': '/lessons.html',
+        '/lock-screen-verse': '/widgets.html',
+        '/prayer-wall': '/prayer.html',
+        '/assistant': '/ai-prayer.html',
+        '/scripture-studio': '/ai-video.html',
+        '/giving': '/give.html',
+        '/sermon': '/sermons.html',
+        '/sermons-center': '/sermons.html',
+        '/bible-translation': '/translate.html',
+        '/notifications': '/account.html'
+      };
+      try {
+        var base = (typeof window !== 'undefined' && window.location && window.location.href) || 'https://localhost/';
+        var parsed = new URL(rawUrl, base);
+        var path = parsed.pathname || '/';
+        if (/^\/api\//i.test(path) || /^\/assets\//i.test(path)) {
+          return path + (parsed.search || '') + (parsed.hash || '');
+        }
+        var trimmed = path.length > 1 ? path.replace(/\/+$/, '') : '/';
+        var lower = trimmed.toLowerCase();
+        var extraQuery = '';
+        if (lower.indexOf('/pastors/') === 0) {
+          var slug = trimmed.slice('/pastors/'.length);
+          trimmed = '/team.html';
+          if (slug) extraQuery = 'pastor=' + encodeURIComponent(slug);
+        } else if (lower.indexOf('/lesson/') === 0) {
+          var lid = trimmed.slice('/lesson/'.length);
+          trimmed = '/lesson.html';
+          if (lid) extraQuery = 'id=' + encodeURIComponent(lid);
+        } else if (aliases[lower]) {
+          trimmed = aliases[lower];
+        } else if (!/\.[a-z0-9]{1,8}$/i.test(trimmed)) {
+          // Capacitor WebViewLocalServer (html5mode=true) falls back to index.html
+          // for any path without a file extension, so clean routes like /bible
+          // or /prayer must resolve to /bible.html or /prayer.html.
+          trimmed = trimmed + '.html';
+        }
+        var search = parsed.search || '';
+        if (extraQuery) search = search ? (search + '&' + extraQuery) : ('?' + extraQuery);
+        return trimmed + search + (parsed.hash || '');
+      } catch (e) {
+        return rawUrl;
+      }
+    },
+    syncNativeLinks: function (root) {
+      if (!pwa.isNativeApp() || typeof document === 'undefined') return;
+      var scope = root && root.querySelectorAll ? root : document;
+      var links = scope.querySelectorAll('a[href]');
+      var currentHost = (window.location && window.location.hostname || '').toLowerCase();
+      for (var i = 0; i < links.length; i += 1) {
+        var el = links[i];
+        if (el.hasAttribute('download') || el.getAttribute('data-pd-external') === '1') continue;
+        var href = el.getAttribute('href') || '';
+        if (!href || /^(mailto:|tel:|sms:|javascript:|#)/i.test(href)) continue;
+        try {
+          var parsed = new URL(href, window.location.href);
+          var host = (parsed.hostname || '').toLowerCase();
+          if (host !== currentHost && host !== 'prayerdome.net' && host !== 'www.prayerdome.net') continue;
+          if (/^\/api\//i.test(parsed.pathname || '')) continue;
+          if (/\.(pdf|png|jpe?g|webp|docx?|xlsx?|zip)$/i.test(parsed.pathname || '')) continue;
+          var resolved = pwa.resolveNativePath(href);
+          if (resolved && resolved !== href) el.setAttribute('href', resolved);
+        } catch (e) {}
+      }
+    },
+    installNativeFetchBridge: function () {
+      if (!pwa.isNativeApp() || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+      if (window.__pdNativeFetchBound) return;
+      var host = (window.location && window.location.hostname || '').toLowerCase();
+      if (host === 'prayerdome.net' || host === 'www.prayerdome.net') return;
+      window.__pdNativeFetchBound = true;
+      var origFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        try {
+          var urlStr = typeof input === 'string' ? input : (input && input.url);
+          if (typeof urlStr === 'string' && (/^\/api\//i.test(urlStr) || /^https?:\/\/localhost\/api\//i.test(urlStr))) {
+            var rel = urlStr.replace(/^https?:\/\/localhost/i, '');
+            var remote = 'https://www.prayerdome.net' + rel;
+            if (typeof input === 'string') return origFetch(remote, init);
+            if (typeof Request === 'function' && input instanceof Request) {
+              return origFetch(new Request(remote, input), init);
+            }
+          }
+        } catch (e) {}
+        return origFetch(input, init);
+      };
+    },
     init: function () {
       pwa.register();
       try {
@@ -3743,6 +3842,14 @@
           document.dispatchEvent(new CustomEvent('pd:installed'));
         });
       } catch (e) {}
+      if (pwa.isNativeApp()) {
+        pwa.installNativeFetchBridge();
+        pwa.syncNativeLinks(document);
+        try {
+          document.addEventListener('DOMContentLoaded', function () { pwa.syncNativeLinks(document); });
+          setTimeout(function () { pwa.syncNativeLinks(document); }, 150);
+        } catch (e) {}
+      }
       if ((pwa.isNativeApp() || appShell.installed()) && !document.__pdNativeLinkBound) {
         document.__pdNativeLinkBound = true;
         document.addEventListener('click', function (event) {
@@ -3752,16 +3859,21 @@
           var href = target.getAttribute('href') || '';
           if (!href || /^(mailto:|tel:|sms:|javascript:|#)/i.test(href)) return;
           var isRelative = href.charAt(0) === '/' && href.charAt(1) !== '/';
+          var isLocalDot = href.charAt(0) === '.';
           var isBlank = (target.getAttribute('target') || '').toLowerCase() === '_blank';
-          if (!/^https?:\/\//i.test(href) && !(isRelative && !pwa.isNativeApp() && isBlank)) return;
+          if (!pwa.isNativeApp() && !/^https?:\/\//i.test(href) && !(isRelative && isBlank)) return;
           try {
             var parsed = new URL(href, window.location.href);
             var host = (parsed.hostname || '').toLowerCase();
-            if (host !== 'prayerdome.net' && host !== 'www.prayerdome.net') return;
+            var currentHost = (window.location && window.location.hostname || '').toLowerCase();
+            var isSiteHost = host === 'prayerdome.net' || host === 'www.prayerdome.net' ||
+              (pwa.isNativeApp() && (isRelative || isLocalDot || host === currentHost));
+            if (!isSiteHost) return;
             if (/^\/api\//i.test(parsed.pathname || '')) return;
             if (!pwa.isNativeApp() && /\.(pdf|png|jpe?g|webp|docx?|xlsx?|zip)$/i.test(parsed.pathname || '') && isBlank) return;
             event.preventDefault();
             var localTarget = (parsed.pathname || '/') + (parsed.search || '') + (parsed.hash || '');
+            if (pwa.isNativeApp()) localTarget = pwa.resolveNativePath(localTarget);
             window.location.assign(localTarget || '/');
           } catch (e) {}
         });
@@ -3860,6 +3972,7 @@
     layout: layout,
     app: appShell,
     pwa: pwa,
+    resolveNativePath: pwa.resolveNativePath,
     roles: roles,
     academyNav: academyNav,
     scripture: scripture,
