@@ -100,9 +100,13 @@ try {
 // v61 — the community hub sheds the marketing chrome (it runs its own messaging
 // header and opts out of the shared header/drawer/footer) and gains the
 // Pastors & Leadership rail on the sidebar: every row links the real public
-// /pastors/<slug> profile. A new cache name retires the copy installed
+// /team/<slug> profile. A new cache name retires the copy installed
 // members already have, so the hub they open from the home screen is current.
-const CACHE_NAME = 'prayer-dome-v61';
+// v62 — individual public team profiles shipped: /team/<slug> serves each
+// published member (server-rendered metadata on Vercel, static fallback
+// elsewhere). The fallback shell and its renderer are precached so the page
+// works offline after the first visit.
+const CACHE_NAME = 'prayer-dome-v62';
 
 // Shell assets worth having available offline.
 const PRECACHE = [
@@ -147,6 +151,9 @@ const PRECACHE = [
     '/assets/pd-locations.js',
     '/support.html',
     '/team.html',
+    // Individual public team profiles — the /team/<slug> shell used off-Vercel.
+    '/team-profile.html',
+    '/assets/pd-team-profile.js',
     '/account.html',
     '/certificates.html',
     '/manifest.json',

@@ -352,7 +352,7 @@ function renderPastorAccountsTable() {
       <td>
         <div style="font-weight:700;">${esc(p.displayName || 'Unnamed Pastor')}</div>
         <div style="font-size:.76rem;color:var(--text-sub,#64748b);">${esc(p.email)}${p.phone ? ' · ' + esc(p.phone) : ''}</div>
-        ${p.teamSlug ? `<div style="font-size:.72rem;"><a href="/pastors/${esc(p.teamSlug)}" target="_blank" rel="noopener">/pastors/${esc(p.teamSlug)}</a></div>` : ''}
+        ${p.teamSlug ? `<div style="font-size:.72rem;"><a href="/team/${esc(p.teamSlug)}" target="_blank" rel="noopener">/team/${esc(p.teamSlug)}</a></div>` : ''}
       </td>
       <td>
         <div style="font-weight:600;">${esc(p.position || p.roleLabel)}</div>
@@ -856,7 +856,7 @@ function renderDirectoryView() {
         <div style="display:flex;gap:12px;font-size:.78rem;color:var(--text-sub,#64748b);border-top:1px solid var(--border-color,#e2e8f0);padding-top:8px;">
           <span><strong>${congCount}</strong> Congregation</span>
           <span><strong>${repCount}</strong> Reports</span>
-          ${p.teamSlug ? `<a href="/pastors/${esc(p.teamSlug)}" target="_blank" rel="noopener" style="margin-left:auto;">Public Profile ↗</a>` : ''}
+          ${p.teamSlug ? `<a href="/team/${esc(p.teamSlug)}" target="_blank" rel="noopener" style="margin-left:auto;">Public Profile ↗</a>` : ''}
         </div>
       </div>
     `;

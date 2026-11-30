@@ -11,10 +11,16 @@
  *
  *   /api/health    -> /api/system?op=health
  *   /api/newsletter -> /api/system?op=newsletter
+ *   /team/<slug>   -> /api/system?op=team-profile&slug=<slug> (server-rendered page)
  *
- * Both public paths behave exactly as before. The newsletter handler still owns
+ * Public paths behave exactly as before. The newsletter handler still owns
  * validation, consent, rate limiting and the Brevo key (server-side only), and
  * the health probe remains a dependency-free GET/HEAD endpoint.
+ *
+ * The team-profile op renders the complete public profile HTML document —
+ * it is the engineering reason this consolidated endpoint exists at all:
+ * the Hobby plan allows only 12 function slots and this page needs the
+ * same crawler-visible SSR treatment as the rest of the site.
  */
 
 const brevo = require('../functions/brevo');
@@ -22,6 +28,7 @@ const billingServer = require('../lib/billing-server');
 const pastorServer = require('../lib/pastor-server');
 const verificationServer = require('../lib/verification-server');
 const accountEmailServer = require('../lib/account-email-server');
+const teamProfile = require('../functions/team-profile');
 
 function operation(req) {
   const query = req && req.query;
@@ -252,6 +259,9 @@ module.exports = async function system(req, res) {
     if (op === 'pastor') return await pastorServer.pastorHandler(req, res);
     if (op === 'verify' || op === 'verification') return await verificationServer.verificationHandler(req, res);
     if (op === 'email-verify' || op === 'account-email') return await accountEmailServer.emailVerifyHandler(req, res);
+    // Individual public team profiles — complete SSR HTML document with
+    // per-profile Open Graph/Twitter/JSON-LD metadata.
+    if (op === 'team-profile') return await teamProfile(req, res);
     return health(req, res);
   } catch (error) {
     console.error('[api/system] unhandled error:', error && (error.stack || error.message || error));

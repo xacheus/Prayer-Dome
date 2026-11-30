@@ -242,4 +242,9 @@
     roster: function () { return TEAM.map(function (m) { return Object.assign({}, m); }); },
     byId: function (id) { return TEAM.filter(function (m) { return m.id === id; })[0] || null; }
   };
-})(window);
+  // Node (serverless) consumers require() this file for the built-in roster
+  // fallback; the Vercel file tracer bundles it with the function.
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { TEAM: TEAM, PD_TEAM_DEFAULT: TEAM };
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

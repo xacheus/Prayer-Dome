@@ -278,7 +278,7 @@ function renderHeaderAndDashboard() {
   }
   if ($('ppVerifyBadge')) $('ppVerifyBadge').innerHTML = pill('active');
   if ($('ppPublicProfileLink')) {
-    $('ppPublicProfileLink').href = slug ? `/pastors/${slug}` : '/team';
+    $('ppPublicProfileLink').href = slug ? `/team/${slug}` : '/team';
   }
 
   const upcomingCount = state.events.length + state.programmes.length;
@@ -328,9 +328,9 @@ function renderProfile() {
   if ($('ppProfTitle')) $('ppProfTitle').textContent = (tm && tm.title) || acc.position;
   if ($('ppProfChurch')) $('ppProfChurch').textContent = `${acc.churchLocationName || '—'} · ${acc.country || '—'}`;
   if ($('ppProfSlugUrl')) {
-    const url = `https://prayerdome.net/pastors/${slug}`;
+    const url = `https://prayerdome.net/team/${slug}`;
     $('ppProfSlugUrl').textContent = url;
-    $('ppProfSlugUrl').href = `/pastors/${slug}`;
+    $('ppProfSlugUrl').href = `/team/${slug}`;
   }
   if ($('ppProfBio')) $('ppProfBio').value = (tm && tm.description) || acc.bio || '';
   if ($('ppProfScripture')) $('ppProfScripture').value = (tm && tm.scripture) || acc.favouriteScripture || '';

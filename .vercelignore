@@ -32,6 +32,7 @@ functions/*
 !functions/billing.js
 !functions/billing-catalog.js
 !functions/share.js
+!functions/team-profile.js
 !functions/brevo.js
 !functions/translate.js
 !functions/email-design.js

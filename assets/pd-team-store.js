@@ -57,6 +57,18 @@
 
     var STATUS_ORDER = ['active', 'inactive', 'deceased', 'former'];
 
+    /** Retired public URLs for this member. Clean, deduped, capped. */
+    function cleanSlugList(list) {
+        if (!Array.isArray(list)) return [];
+        var out = [];
+        for (var i = 0; i < list.length; i += 1) {
+            var v = str(list[i]).trim().toLowerCase();
+            if (/^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/.test(v) && out.indexOf(v) < 0) out.push(v);
+            if (out.length >= 25) break;
+        }
+        return out;
+    }
+
     // The built-in roster predates the department field, so it is derived from
     // the area a person was already listed under. Nothing is invented about a
     // person beyond the grouping the ministry already used.
@@ -130,6 +142,10 @@
             schemaVersion: numberOf(raw.schemaVersion, 1),
             name: str(raw.name || raw.fullName),
             slug: str(raw.slug) || slugOf(raw.name || raw.fullName),
+            // Retired /team/<slug> addresses. The public profile endpoint
+            // 301-redirects these to the current slug, so an edited URL
+            // never strands people who hold the old link.
+            previousSlugs: cleanSlugList(raw.previousSlugs),
             title: str(raw.title || raw.position),
             role: str(raw.role),
             department: str(raw.department) || CATEGORY_DEPARTMENTS[category] || 'Ministry',
@@ -203,6 +219,7 @@
             schemaVersion: 2,
             name: str(record.name),
             slug: str(record.slug) || slugOf(record.name),
+            previousSlugs: cleanSlugList(record.previousSlugs),
             title: str(record.title),
             role: str(record.role),
             department: str(record.department) || CATEGORY_DEPARTMENTS[category] || '',
@@ -323,6 +340,7 @@
         statusMeta: statusMeta,
         initials: initials,
         slugOf: slugOf,
+        cleanSlugList: cleanSlugList,
         formatDate: formatDate
     };
 })(typeof window !== 'undefined' ? window : globalThis);

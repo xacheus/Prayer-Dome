@@ -4005,10 +4005,14 @@
         var trimmed = path.length > 1 ? path.replace(/\/+$/, '') : '/';
         var lower = trimmed.toLowerCase();
         var extraQuery = '';
-        if (lower.indexOf('/pastors/') === 0) {
+        if (lower.indexOf('/team/') === 0) {
+          var tslug = trimmed.slice('/team/'.length);
+          trimmed = '/team-profile.html';
+          if (tslug) extraQuery = 'slug=' + encodeURIComponent(tslug);
+        } else if (lower.indexOf('/pastors/') === 0) {
           var slug = trimmed.slice('/pastors/'.length);
-          trimmed = '/team.html';
-          if (slug) extraQuery = 'pastor=' + encodeURIComponent(slug);
+          trimmed = '/team-profile.html';
+          if (slug) extraQuery = 'slug=' + encodeURIComponent(slug);
         } else if (lower.indexOf('/lesson/') === 0) {
           var lid = trimmed.slice('/lesson/'.length);
           trimmed = '/lesson.html';

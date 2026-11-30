@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<!-- Fallback shell for the /team/<slug> public profile system.
+     On Vercel the /team/:slug rewrite serves the server-rendered page
+     (/api/system?op=team-profile&slug=<slug>) with full Open Graph/Twitter/
+     JSON-LD metadata for social crawlers. This static file is what other hosts
+     (Firebase Hosting, /team-profile.html direct hits) serve: it loads the same
+     shared renderer (/assets/pd-team-profile.js) and the published roster
+     from Firestore, so humans always see the profile. Crawlers on static
+     hosting get the generic shell (no per-person OG) — production serves
+     from Vercel, which renders metadata server-side.
+     data-pd-layout="none" keeps the marketing chrome off this page. -->
+<html lang="en" data-pd-layout="none">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Prayer Dome Team Profile</title>
+    <meta name="description" content="Meet a member of the Prayer Dome team — read their story and share their public profile.">
+    <!-- This fallback cannot know which person is being viewed until it runs,
+         so it stays out of the index; canonical URLs point at /team/<slug>. -->
+    <meta name="robots" content="noindex">
+    <link rel="icon" type="image/png" href="/assets/logo.png">
+    <link rel="apple-touch-icon" href="/assets/logo.png">
+    <meta name="theme-color" content="#0A4D9B">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Prayer Dome">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="stylesheet" href="/assets/pd-responsive-fix.css">
+    <link rel="stylesheet" href="/assets/pd-icons.css">
+    <script src="/assets/pd-icons.js"></script>
+    <script src="/assets/pd-app.js" defer></script>
+    <script src="/assets/pd-team-store.js" defer></script>
+    <script src="/assets/pd-team-data.js" defer></script>
+    <script src="/assets/pd-team-profile.js" defer></script>
+</head>
+<body>
+    <div id="pdProfileRoot" aria-live="polite">
+        <main class="pd-wrap" style="max-width:520px;margin:0 auto;padding:64px 16px;text-align:center;">
+            <img src="/assets/logo.png" alt="Prayer Dome" width="72" height="72" style="margin:0 auto 12px;display:block;">
+            <p style="color:#475569;font-size:.9rem;">Loading profile…</p>
+        </main>
+    </div>
+
+    <script>
+    /* Client-side renderer for the static fallback. Deliberately mirrors the
+       serverless path: same published-roster query, same shared renderer. */
+    (function () {
+        'use strict';
+        var PROJECT_ID = 'prayer-dome';
+        var API_KEY = 'AIzaSyCxvql0r_aeerphxTA0UUedRppdBxGf7wo';
+        var FIRESTORE = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents';
+
+        function slugFromLocation() {
+            try {
+                var m = /^\/team\/([^/?#]+)/i.exec(window.location.pathname || '');
+                if (m && m[1]) return decodeURIComponent(m[1]).trim().toLowerCase();
+                var params = new URLSearchParams(window.location.search || '');
+                return String(params.get('slug') || '').trim().toLowerCase();
+            } catch (_e) { return ''; }
+        }
+
+        function parseValue(v) {
+            if (!v || typeof v !== 'object') return null;
+            if ('stringValue' in v) return v.stringValue;
+            if ('integerValue' in v) return Number(v.integerValue);
+            if ('doubleValue' in v) return Number(v.doubleValue);
+            if ('booleanValue' in v) return Boolean(v.booleanValue);
+            if ('timestampValue' in v) return v.timestampValue;
+            if ('nullValue' in v) return null;
+            if ('arrayValue' in v) return (v.arrayValue.values || []).map(parseValue);
+            if ('mapValue' in v) {
+                var out = {}, fields = v.mapValue.fields || {};
+                Object.keys(fields).forEach(function (k) { out[k] = parseValue(fields[k]); });
+                return out;
+            }
+            return null;
+        }
+        function parseDocument(doc) {
+            if (!doc || !doc.fields) return null;
+            var out = {};
+            Object.keys(doc.fields).forEach(function (k) { out[k] = parseValue(doc.fields[k]); });
+            if (!out.id && doc.name) out.id = doc.name.split('/').pop();
+            return out;
+        }
+
+        async function liveRoster() {
+            var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            var timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
+            var body = {
+                structuredQuery: {
+                    from: [{ collectionId: 'teamMembers' }],
+                    where: { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } },
+                    limit: 500
+                }
+            };
+            var res = await fetch(FIRESTORE + ':runQuery?key=' + API_KEY, {
+                method: 'POST',
+                signal: controller ? controller.signal : undefined,
+                headers: { 'content-type': 'application/json', accept: 'application/json' },
+                body: JSON.stringify(body)
+            }).finally(function () { if (timer) clearTimeout(timer); });
+            if (!res.ok) return null;
+            var payload = await res.json();
+            if (!Array.isArray(payload)) return null;
+            var members = [];
+            payload.forEach(function (entry) {
+                var parsed = parseDocument(entry && entry.document);
+                if (parsed && parsed.name && parsed.published !== false) members.push(parsed);
+            });
+            return members;
+        }
+        function builtInRoster() {
+            return (window.PD_TEAM_DEFAULT || []).map(function (m) { return Object.assign({}, m); });
+        }
+
+        function upsertMeta(attr, key, content) {
+            var el = document.head.querySelector('[' + attr + '="' + key + '"]');
+            if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el); }
+            el.setAttribute('content', content);
+        }
+        function applySocialMeta(meta) {
+            document.title = meta.title;
+            upsertMeta('name', 'description', meta.description);
+            upsertMeta('property', 'og:type', 'profile');
+            upsertMeta('property', 'og:site_name', 'Prayer Dome');
+            upsertMeta('property', 'og:title', meta.title);
+            upsertMeta('property', 'og:description', meta.description);
+            upsertMeta('property', 'og:url', meta.canonical);
+            upsertMeta('property', 'og:image', meta.image);
+            upsertMeta('property', 'og:image:alt', meta.imageAlt);
+            upsertMeta('name', 'twitter:card', 'summary_large_image');
+            upsertMeta('name', 'twitter:title', meta.title);
+            upsertMeta('name', 'twitter:description', meta.description);
+            upsertMeta('name', 'twitter:image', meta.image);
+            var canon = document.head.querySelector('link[rel="canonical"]');
+            if (!canon) { canon = document.createElement('link'); canon.rel = 'canonical'; document.head.appendChild(canon); }
+            canon.href = meta.canonical;
+        }
+
+        async function boot() {
+            var root = document.getElementById('pdProfileRoot');
+            var PD = window.PDTeamProfile;
+            // Inject the shared stylesheet once.
+            var style = document.createElement('style');
+            style.textContent = PD.PROFILE_CSS;
+            document.head.appendChild(style);
+
+            var slug = slugFromLocation();
+            var members = null;
+            try { members = await liveRoster(); } catch (_e) { members = null; }
+            // Built-in roster only when the query itself fails — never when it
+            // legitimately returns zero published profiles (that would show
+            // people an administrator unpublished).
+            if (!Array.isArray(members)) members = builtInRoster();
+
+            var resolved = PD.resolveProfile(members, slug);
+            if (resolved.kind === 'redirect' && resolved.profile) {
+                window.location.replace('/team/' + encodeURIComponent(resolved.profile.slug));
+                return;
+            }
+            if (resolved.kind !== 'hit') {
+                root.innerHTML =
+                    '<main class="pd-wrap"><div class="notfound">' +
+                        '<img src="/assets/logo.png" alt="Prayer Dome" width="72" height="72" style="margin:0 auto 8px">' +
+                        '<h1>We could not find that profile</h1>' +
+                        '<p>The address <strong></strong> does not match a published team profile. It may be unpublished, or the link may have changed.</p>' +
+                        '<a class="team-link" style="display:inline-block" href="/team">Meet the Prayer Dome team</a>' +
+                    '</div></main>';
+                root.querySelector('p strong').textContent = '/team/' + slug;
+                return;
+            }
+            var profile = resolved.profile;
+            applySocialMeta(PD.profileMeta(profile));
+            root.innerHTML = PD.renderProfileBody(profile);
+            PD.bindShare(root);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { boot().catch(showError); });
+        } else {
+            boot().catch(showError);
+        }
+        function showError() {
+            var root = document.getElementById('pdProfileRoot');
+            if (root) root.innerHTML =
+                '<main class="pd-wrap"><div class="notfound">' +
+                    '<h1>This profile is unavailable</h1>' +
+                    '<p>Check your connection and try again, or meet the rest of the team.</p>' +
+                    '<a class="team-link" style="display:inline-block" href="/team">Meet the Prayer Dome team</a>' +
+                '</div></main>';
+        }
+    })();
+    </script>
+</body>
+</html>

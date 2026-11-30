@@ -429,5 +429,9 @@ test('Security rules, Admin Console, Pastor Portal, and routing files contain al
   const vercel = JSON.parse(read('vercel.json'));
   assert.ok(vercel.rewrites.some((r) => r.source === '/api/pastor' && r.destination === '/api/system?op=pastor'));
   assert.ok(vercel.rewrites.some((r) => r.source === '/pastor-portal' && r.destination === '/pastor-portal.html'));
-  assert.ok(vercel.rewrites.some((r) => r.source === '/pastors/:slug' && r.destination === '/team.html?pastor=:slug'));
+  // /pastors/<slug> used to deep-link the team page; individual profiles now
+  // live at /team/<slug>, so the old address is a permanent redirect.
+  const redirects = Array.isArray(vercel.redirects) ? vercel.redirects : [];
+  assert.ok(redirects.some((r) => r.source === '/pastors/:slug' && r.destination === '/team/:slug'));
+  assert.ok(vercel.rewrites.some((r) => r.source === '/team/:slug' && r.destination === '/api/system?op=team-profile&slug=:slug'));
 });

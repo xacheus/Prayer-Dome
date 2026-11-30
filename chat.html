@@ -384,7 +384,7 @@
             padding: 10px 12px;
         }
         /* Pastors & Leadership rail — every row is a real public profile
-           URL (/pastors/<slug>), the same roster the /team page renders. */
+           URL (/team/<slug>), the same roster the /team page renders. */
         .pastor-rail {
             flex-shrink: 0;
             border-top: 1px solid var(--border-color);
@@ -1430,7 +1430,7 @@
                 </div>
                 <div class="room-list" id="roomList"></div>
                 <!-- Pastors & Leadership — every row opens the pastor's real
-                     public profile (/pastors/<slug>), the same roster the
+                     public profile (/team/<slug>), the same roster the
                      public /team page renders. Rendered by the app layer. -->
                 <div class="pastor-rail" id="pastorRail" aria-label="Pastors and leadership profiles">
                     <div class="pastor-rail-head">
@@ -1902,9 +1902,9 @@
         };
 
         /* ---------- Pastors & Leadership rail ----------
-         * Every row opens the pastor's real public profile at /pastors/<slug>,
-         * served by the same roster as /team (vercel.json rewrites
-         * /pastors/:slug -> /team.html?pastor=:slug). The list renders the
+         * Every row opens the pastor's real public profile at /team/<slug> —
+         * the permanent, shareable profile URL (vercel.json rewrites
+         * /team/:slug -> /api/team-profile). The list renders the
          * offline built-in roster instantly, then upgrades to the live
          * published Firestore profiles when available — exactly how /team does.
          */
@@ -1922,7 +1922,7 @@
                 const initials = safe(window.PDTeam.initials(rawName));
                 const role = safe(member.role || member.title || 'Serving');
                 const img = String(member.image || '');
-                const href = '/pastors/' + encodeURIComponent(slug);
+                const href = '/team/' + encodeURIComponent(slug);
                 const photo = /^https:\/\//i.test(img)
                     ? '<img src="' + safe(img) + '" alt="" loading="lazy" onerror="this.remove()">'
                     : '';

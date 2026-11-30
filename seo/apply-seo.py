@@ -44,6 +44,59 @@ def load():
         return json.load(fh)
 
 
+# ---------------------------------------------------------------------------
+# Individual public team profiles (/team/<slug>)
+# ---------------------------------------------------------------------------
+# The public profile URLs are generated from the built-in roster in
+# assets/pd-team-data.js using the same algorithm as PDTeam.slugOf in
+# assets/pd-team-store.js. Keeping them in the sitemap lets search engines
+# discover every profile without waiting for links to the pages.
+
+TITLE_PREFIX_RE = re.compile(
+    r"^(?:senior\s+pastor|pastor|rev\.?|reverend|bishop|apostle|evangelist|elder|dr\.?)\s+",
+    re.IGNORECASE,
+)
+
+
+def _strip_accents(value):
+    import unicodedata
+
+    return unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+
+
+def team_slugify(name):
+    """Mirror of PDTeam.slugOf in assets/pd-team-store.js."""
+    raw = str(name or "").strip().lower()
+    if not raw:
+        return ""
+    stripped = TITLE_PREFIX_RE.sub("", raw) or raw
+    slug = re.sub(r"[^a-z0-9]+", "-", _strip_accents(stripped))
+    return slug.strip("-")
+
+
+def team_profile_urls():
+    """(slug, name) pairs from the built-in roster, published only."""
+    source = os.path.join(ROOT, "assets", "pd-team-data.js")
+    try:
+        with open(source, encoding="utf-8") as fh:
+            text = fh.read()
+        match = re.search(r"var\s+TEAM\s*=\s*(\[.*?\]);", text, re.DOTALL)
+        roster = json.loads(match.group(1)) if match else []
+    except Exception:
+        return []
+    urls = []
+    seen = set()
+    for member in roster:
+        if member.get("archived"):
+            continue
+        slug = team_slugify(member.get("name"))
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        urls.append((slug, member))
+    return urls
+
+
 def org_schema(site):
     """Church / Organization schema — emitted on every page so any entry point
     into the site tells Google who this organisation is."""
@@ -280,6 +333,18 @@ def write_sitemap(site, cfg, present):
             f'    <priority>{page.get("priority", "0.5")}</priority>\n'
             "  </url>"
         )
+        # Individual public profiles sit right behind the /team roster so the
+        # section reads as one cluster in the sitemap.
+        if page.get("path") == "/team":
+            for slug, _member in team_profile_urls():
+                entries.append(
+                    "  <url>\n"
+                    f"    <loc>{site['baseUrl']}/team/{slug}</loc>\n"
+                    f"    <lastmod>{today}</lastmod>\n"
+                    '    <changefreq>monthly</changefreq>\n'
+                    '    <priority>0.6</priority>\n'
+                    "  </url>"
+                )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n'
@@ -311,6 +376,7 @@ def write_robots(site, cfg, present):
         "Disallow: /account.html",
         "Disallow: /ai-video.html",
         "Disallow: /resource-view.html",
+        "Disallow: /team-profile.html",
         "",
         "# Block noisy SEO crawlers that add no value to a church site",
         "User-agent: AhrefsBot",
