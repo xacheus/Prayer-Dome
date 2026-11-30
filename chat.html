@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- data-pd-layout="none" tells the shared app layer (assets/pd-app.js) that
+     the community hub runs its own chrome: this page ships a messaging header
+     and never shows the global marketing header, drawer or footer. It keeps
+     the shared notification bell (#pdNotifBell) so alerts still reach the
+     member in place. -->
+<html lang="en" data-pd-layout="none">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
@@ -378,6 +383,41 @@
             overflow-y: auto;
             padding: 10px 12px;
         }
+        /* Pastors & Leadership rail — every row is a real public profile
+           URL (/pastors/<slug>), the same roster the /team page renders. */
+        .pastor-rail {
+            flex-shrink: 0;
+            border-top: 1px solid var(--border-color);
+            padding: 12px 12px 12px;
+            background: linear-gradient(180deg, transparent, rgba(10,77,155,.05));
+        }
+        .pastor-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 8px; }
+        .pastor-rail-title { display: inline-flex; align-items: center; gap: 7px; font-size: .62rem; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-sub); }
+        .pastor-rail-title .pd-i { color: var(--accent-gold); font-size: .82rem; }
+        .pastor-rail-all { display: inline-flex; align-items: center; gap: 3px; font-size: .68rem; font-weight: 800; color: var(--pd-blue); text-decoration: none; white-space: nowrap; }
+        .pastor-rail-all:hover { text-decoration: underline; }
+        body.dark-mode .pastor-rail-all { color: #93c5fd; }
+        .pastor-rail-list { display: flex; flex-direction: column; gap: 2px; max-height: 236px; overflow-y: auto; }
+        .pastor-link {
+            display: flex; align-items: center; gap: 10px;
+            padding: 7px 8px; border-radius: 14px; text-decoration: none;
+            border: 1px solid transparent;
+            transition: background .18s, border-color .18s, transform .18s;
+        }
+        .pastor-link:hover { background: var(--bg-primary); border-color: var(--border-color); transform: translateX(2px); }
+        .pastor-link:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+        .pastor-avatar {
+            position: relative; flex: 0 0 40px; width: 40px; height: 40px;
+            border-radius: 50%; overflow: hidden;
+            background: linear-gradient(135deg, var(--pd-blue, #0A4D9B) 0%, var(--pd-blue-deep, #0a3d7a) 100%);
+            color: #fff; font-size: .64rem; font-weight: 800; letter-spacing: .6px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .pastor-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 16%; }
+        .pastor-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+        .pastor-name { font-size: .78rem; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pastor-role { font-size: .65rem; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+        .pastor-go { color: var(--text-sub); font-size: .78rem; flex-shrink: 0; }
         .room-item {
             display: flex;
             align-items: center;
@@ -585,9 +625,9 @@
             z-index: -1;
         }
         /* Slim scrollbars */
-        .messages-area::-webkit-scrollbar, .room-list::-webkit-scrollbar, .status-container::-webkit-scrollbar, .settings-container::-webkit-scrollbar { width: 6px; }
-        .messages-area::-webkit-scrollbar-thumb, .room-list::-webkit-scrollbar-thumb, .status-container::-webkit-scrollbar-thumb, .settings-container::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 6px; }
-        .messages-area::-webkit-scrollbar-thumb:hover, .room-list::-webkit-scrollbar-thumb:hover { background: rgba(10,77,155, 0.5); }
+        .messages-area::-webkit-scrollbar, .room-list::-webkit-scrollbar, .pastor-rail-list::-webkit-scrollbar, .status-container::-webkit-scrollbar, .settings-container::-webkit-scrollbar { width: 6px; }
+        .messages-area::-webkit-scrollbar-thumb, .room-list::-webkit-scrollbar-thumb, .pastor-rail-list::-webkit-scrollbar-thumb, .status-container::-webkit-scrollbar-thumb, .settings-container::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 6px; }
+        .messages-area::-webkit-scrollbar-thumb:hover, .room-list::-webkit-scrollbar-thumb:hover, .pastor-rail-list::-webkit-scrollbar-thumb:hover { background: rgba(10,77,155, 0.5); }
 
         .message {
             display: flex;
@@ -1323,6 +1363,8 @@
 <script src="/assets/pd-verse-alerts.js" defer></script>
 <script src="/assets/pd-nav.js" defer></script>
 <script src="/assets/pd-app.js" defer></script>
+<script src="/assets/pd-team-store.js" defer></script>
+<script src="/assets/pd-team-data.js" defer></script>
     <link rel="stylesheet" href="/assets/pd-responsive-fix.css">
   <meta name="mobile-web-app-capable" content="yes">
 </head>
@@ -1331,17 +1373,18 @@
     <header class="chat-header">
         <div style="display: flex; align-items: center; gap: 15px;">
             <button class="header-btn" id="sidebarToggle" style="display: none;" aria-label="Open menu"><i class="pd-i pd-i-menu"></i></button>
-            <div class="logo-area" onclick="window.location.href='index.html'">
+            <a class="logo-area" href="index.html" aria-label="Prayer Dome — home">
                 <div class="logo-ring">
-                    <img src="/assets/logo.png" alt="Logo">
+                    <img src="/assets/logo.png" alt="Prayer Dome logo">
                 </div>
                 <div class="brand-text">
                     <h1>PRAYER DOME</h1>
                     <p>COMMUNITY CHAT</p>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="header-actions">
+            <button class="header-btn" id="pdNotifBell" style="overflow:visible;" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><i class="pd-i pd-i-bell"></i><span class="pd-bell-badge" id="pdNotifBadge" style="display:none;">0</span></button>
             <a href="index.html" class="header-btn" aria-label="Home"><i class="pd-i pd-i-house"></i></a>
             <button class="header-btn" onclick="toggleDarkMode()" aria-label="Toggle dark mode"><i class="pd-i pd-i-moon"></i></button>
         </div>
@@ -1386,10 +1429,20 @@
                     <input type="text" id="roomSearch" placeholder="Search rooms or people..." aria-label="Search rooms or people" onkeyup="filterRooms()">
                 </div>
                 <div class="room-list" id="roomList"></div>
+                <!-- Pastors & Leadership — every row opens the pastor's real
+                     public profile (/pastors/<slug>), the same roster the
+                     public /team page renders. Rendered by the app layer. -->
+                <div class="pastor-rail" id="pastorRail" aria-label="Pastors and leadership profiles">
+                    <div class="pastor-rail-head">
+                        <span class="pastor-rail-title"><i class="pd-i pd-i-user-star" aria-hidden="true"></i> Pastors &amp; Leadership</span>
+                        <a class="pastor-rail-all" href="/team">View all <i class="pd-i pd-i-chevron-right" aria-hidden="true"></i></a>
+                    </div>
+                    <div class="pastor-rail-list" id="pastorRailList" role="list"></div>
+                </div>
             </div>
             
             <div class="chat-area">
-                <div class="chat-area-header" id="chatAreaHeader" onclick="openGroupInfo()" style="cursor:pointer;">
+                <div class="chat-area-header" id="chatAreaHeader" onclick="openGroupInfo()" role="button" tabindex="0" aria-label="Open conversation details" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openGroupInfo()}" style="cursor:pointer;">
                     <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
                         <div class="room-avatar" id="headerAvatar" style="width:38px;height:38px;font-size:.95rem;"><i class="pd-i pd-i-globe" aria-hidden="true"></i></div>
                         <div class="chat-area-title" style="flex:1;min-width:0;">
@@ -1398,7 +1451,7 @@
                             <p id="currentRoomOnline" class="last-seen" style="display:none;"></p>
                         </div>
                     </div>
-                    <div class="chat-actions" id="chatActions" onclick="event.stopPropagation()"><button class="header-btn" title="Voice call" onclick="startCall(false)"><i class="pd-i pd-i-phone"></i></button><button class="header-btn" title="Video call" onclick="startCall(true)"><i class="pd-i pd-i-video"></i></button><button class="header-btn" title="Group info" onclick="openGroupInfo()"><i class="pd-i pd-i-ellipsis-vertical"></i></button></div>
+                    <div class="chat-actions" id="chatActions" onclick="event.stopPropagation()"><button class="header-btn" title="Voice call" aria-label="Start voice call" onclick="startCall(false)"><i class="pd-i pd-i-phone"></i></button><button class="header-btn" title="Video call" aria-label="Start video call" onclick="startCall(true)"><i class="pd-i pd-i-video"></i></button><button class="header-btn" title="Conversation details" aria-label="Open conversation details" onclick="openGroupInfo()"><i class="pd-i pd-i-ellipsis-vertical"></i></button></div>
                 </div>
                 
                 <div class="messages-area" id="messagesArea">
@@ -1408,7 +1461,7 @@
                     </div>
                 </div>
                 
-                <div class="typing-indicator" id="typingIndicator" style="display: none;">
+                <div class="typing-indicator" id="typingIndicator" style="display: none;" role="status" aria-live="polite">
                     <span class="typing-dots"><span></span><span></span><span></span></span> Someone is typing...
                 </div>
                 
@@ -1447,7 +1500,7 @@
                         <button class="media-btn" onclick="toggleAttachmentMenu()" title="Attach" aria-label="Attach"><i class="pd-i pd-i-paperclip"></i></button>
                         <button class="media-btn" onclick="startVoiceRecording()" title="Voice Message" aria-label="Voice message"><i class="pd-i pd-i-mic"></i></button>
                     </div>
-                    <input type="text" id="messageInput" class="chat-input" placeholder="Type a message" autocomplete="off" maxlength="2000" onkeypress="if(event.key==='Enter') sendMessage()" oninput="onMessageInput()">
+                    <input type="text" id="messageInput" class="chat-input" placeholder="Type a message" aria-label="Type a message" autocomplete="off" maxlength="2000" onkeypress="if(event.key==='Enter') sendMessage()" oninput="onMessageInput()">
                     <button class="chat-send" id="chatSendBtn" onclick="sendMessage()" aria-label="Send message">
                         <i class="pd-i pd-i-send"></i>
                         <span class="send-label">Send</span>
@@ -1848,9 +1901,67 @@
             appId: "1:198295153196:web:1222b31948d7974ba3bf89"
         };
 
+        /* ---------- Pastors & Leadership rail ----------
+         * Every row opens the pastor's real public profile at /pastors/<slug>,
+         * served by the same roster as /team (vercel.json rewrites
+         * /pastors/:slug -> /team.html?pastor=:slug). The list renders the
+         * offline built-in roster instantly, then upgrades to the live
+         * published Firestore profiles when available — exactly how /team does.
+         */
+        const pastorRailList = document.getElementById('pastorRailList');
+
+        function paintPastorRail(list) {
+            if (!pastorRailList || !window.PDTeam) return;
+            const safe = (value) => escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            const published = window.PDTeam.publicMembers(list || []);
+            if (!published.length) return;
+            pastorRailList.innerHTML = published.map(member => {
+                const slug = window.PDTeam.slugOf(member.name);
+                const rawName = String(member.name || 'Pastor');
+                const safeName = safe(rawName);
+                const initials = safe(window.PDTeam.initials(rawName));
+                const role = safe(member.role || member.title || 'Serving');
+                const img = String(member.image || '');
+                const href = '/pastors/' + encodeURIComponent(slug);
+                const photo = /^https:\/\//i.test(img)
+                    ? '<img src="' + safe(img) + '" alt="" loading="lazy" onerror="this.remove()">'
+                    : '';
+                return `<a class="pastor-link" role="listitem" href="${href}" aria-label="View profile of ${safeName}">`
+                    + `<span class="pastor-avatar" aria-hidden="true">${initials}${photo}</span>`
+                    + `<span class="pastor-meta"><span class="pastor-name">${safeName}</span><span class="pastor-role">${role}</span></span>`
+                    + `<i class="pd-i pd-i-chevron-right pastor-go" aria-hidden="true"></i></a>`;
+            }).join('');
+        }
+
+        // 1) Instant paint from the built-in roster (works offline).
+        if (window.PD_TEAM_DEFAULT && window.PDTeam) {
+            paintPastorRail(window.PD_TEAM_DEFAULT.map(member =>
+                window.PDTeam.normalize(member, {}, { source: 'builtin' })));
+        }
+
+        // 2) Upgrade to the live published roster (public-safe read only).
+        async function refreshPastorRail() {
+            try {
+                let snap;
+                try {
+                    snap = await getDocs(query(collection(db, 'teamMembers'), where('published', '==', true)));
+                } catch (denied) {
+                    // Firestore rules not deployed: fall back to the legacy unfiltered
+                    // read, keeping only published profiles (public roster rule).
+                    snap = await getDocs(collection(db, 'teamMembers'));
+                }
+                const members = [];
+                snap.forEach(d => members.push(window.PDTeam.normalize(Object.assign({ id: d.id }, d.data()), {}, { id: d.id })));
+                if (members.length) paintPastorRail(members);
+            } catch (e) {
+                console.warn('Pastor roster unavailable — showing the built-in roster', e);
+            }
+        }
+
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
         const auth = getAuth(app);
+        refreshPastorRail();
 
         let currentUser = null;
         let currentRoom = 'general';

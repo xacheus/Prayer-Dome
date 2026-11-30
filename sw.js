@@ -97,7 +97,12 @@ try {
 // subscription rotation. The new cache name retires the copy installed
 // members already have, so background delivery and the Allow Location sheet
 // arrive without reinstalling anything.
-const CACHE_NAME = 'prayer-dome-v60';
+// v61 — the community hub sheds the marketing chrome (it runs its own messaging
+// header and opts out of the shared header/drawer/footer) and gains the
+// Pastors & Leadership rail on the sidebar: every row links the real public
+// /pastors/<slug> profile. A new cache name retires the copy installed
+// members already have, so the hub they open from the home screen is current.
+const CACHE_NAME = 'prayer-dome-v61';
 
 // Shell assets worth having available offline.
 const PRECACHE = [
