@@ -3,6 +3,7 @@ package net.prayerdome.app;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -186,6 +187,7 @@ public class VerseWidgetPlugin extends Plugin {
         state.put("placed", placed.length);
         state.put("canPin", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O);
         state.put("verified", data.isVerified());
+        state.put("fcmConfigured", isFcmConfigured());
         state.put("preferences", store.toJson());
 
         Calendar now = Calendar.getInstance();
@@ -210,5 +212,18 @@ public class VerseWidgetPlugin extends Plugin {
         }
         state.put("slots", slots);
         return state;
+    }
+
+    private boolean isFcmConfigured() {
+        try {
+            Context ctx = getContext();
+            if (ctx == null || ctx.getResources() == null) return false;
+            String pkg = ctx.getPackageName();
+            int appId = ctx.getResources().getIdentifier("google_app_id", "string", pkg);
+            int senderId = ctx.getResources().getIdentifier("gcm_defaultSenderId", "string", pkg);
+            return appId != 0 && senderId != 0;
+        } catch (RuntimeException error) {
+            return false;
+        }
     }
 }

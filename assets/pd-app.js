@@ -1866,10 +1866,34 @@
      */
     bindNativePush: function (push, member) {
       if (!push || !push.addListener) return;
+      var registerIfConfigured = function () {
+        if (!push.register) return;
+        // Never invoke FirebaseMessaging.getInstance() when the APK was built
+        // without google-services.json: @capacitor/push-notifications crashes
+        // the Android process with IllegalStateException on the plugin thread.
+        var widget = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VerseWidget;
+        if (widget && typeof widget.getState === 'function') {
+          Promise.resolve(widget.getState())
+            .then(function (st) {
+              if (st && st.fcmConfigured === true) {
+                try { push.register(); } catch (e) { /* denied */ }
+              } else {
+                console.info('[Push] Skipping native FCM registration: google-services.json was not bundled.');
+              }
+            })
+            .catch(function () { /* native widget state unavailable */ });
+          return;
+        }
+        var isNative = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform();
+        if (!isNative) {
+          try { push.register(); } catch (e) { /* denied */ }
+        }
+      };
+
       if (notifications._nativeBound) {
         // Permission may just have been granted on a later tap; ask again for
         // a token rather than leaving the device unregistered.
-        try { if (push.register) push.register(); } catch (e) { /* denied */ }
+        registerIfConfigured();
         return;
       }
       notifications._nativeBound = true;
@@ -1922,7 +1946,7 @@
         });
       } catch (e) { /* ignore */ }
 
-      try { push.register(); } catch (e) { /* permission not granted yet */ }
+      registerIfConfigured();
     },
 
     /**
