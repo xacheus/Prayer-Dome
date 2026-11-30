@@ -145,4 +145,29 @@ assert.ok(/\.topic-chip \{[^}]*word-break: normal/s.test(overflowCss),
   'buttons and pills wrap between words instead of breaking inside them');
 assert.ok(overflowCss.includes('button > i'), 'button icons keep their width');
 
+/* --------------- 6. /team/<slug>.html mangling from legacy Android builds --- */
+// Older Android builds rewrote clean /team/<slug> links to /team/<slug>.html,
+// which hit Capacitor's local web server (no such file → ERR_HTTP_RESPONSE_CODE_FAILURE).
+const teamProfileFn = require('../functions/team-profile.js');
+const tInternals = teamProfileFn._internals;
+assert.equal(tInternals.requestSlug({ query: { slug: 'Sabelo-Simelane.HTML' }, url: '/x' }), 'sabelo-simelane');
+assert.equal(tInternals.requestSlug({ query: {}, originalUrl: '/team/Sabelo%20Simelane.html?x=1' }), 'sabelo simelane');
+assert.equal(tInternals.requestSlug({ query: {}, originalUrl: '/team/' }), '');
+assert.equal(tInternals.wantsHtmlRedirect({ query: { slug: 'a-b.html' }, url: '/x' }), true);
+assert.equal(tInternals.wantsHtmlRedirect({ query: {}, originalUrl: '/team/a-b.html' }), true);
+assert.equal(tInternals.wantsHtmlRedirect({ query: {}, originalUrl: '/team/a-b' }), false);
+
+const fallback = read('team-profile.html');
+assert.ok(fallback.includes('replace(/\\.html$/i'), 'the static fallback shell strips a stray .html suffix');
+assert.ok(fallback.includes('canonicaliseUrl'), 'the fallback shell tidies the address bar back to the clean URL');
+
+const prepareMobile = read('scripts/prepare-mobile.mjs');
+assert.ok(prepareMobile.includes('pd-pastor-model.js'), 'the Android bundle reuses the canonical slug algorithm');
+assert.ok(/writeShell/.test(prepareMobile), 'the Android bundle ships per-member static profile shells');
+
+const mainActivity = read('android/app/src/main/java/net/prayerdome/app/MainActivity.java');
+assert.ok(mainActivity.includes('lower.startsWith("/team/")'), 'App Links route /team/<slug> explicitly');
+assert.ok(mainActivity.includes('"/team-profile.html"'), 'App Links land on the profile shell');
+assert.ok(/replaceAll\("\(\?i\)\\\\\.html\$"/.test(mainActivity), 'App Links strip a stray .html suffix');
+
 console.log('Team model, management UI, privacy rules and responsive layout checks passed.');

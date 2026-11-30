@@ -4006,11 +4006,13 @@
         var lower = trimmed.toLowerCase();
         var extraQuery = '';
         if (lower.indexOf('/team/') === 0) {
-          var tslug = trimmed.slice('/team/'.length);
+          // Strip a stray .html suffix: legacy bundles rewrote clean profile
+          // links to /team/<slug>.html, which must still land on the profile.
+          var tslug = trimmed.slice('/team/'.length).replace(/\.html$/i, '');
           trimmed = '/team-profile.html';
           if (tslug) extraQuery = 'slug=' + encodeURIComponent(tslug);
         } else if (lower.indexOf('/pastors/') === 0) {
-          var slug = trimmed.slice('/pastors/'.length);
+          var slug = trimmed.slice('/pastors/'.length).replace(/\.html$/i, '');
           trimmed = '/team-profile.html';
           if (slug) extraQuery = 'slug=' + encodeURIComponent(slug);
         } else if (lower.indexOf('/lesson/') === 0) {

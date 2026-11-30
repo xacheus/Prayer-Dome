@@ -428,6 +428,16 @@ t('the retry button exists and is only shown while the check is unresolved',
     window.PDApp.resolveNativePath('/lesson/prayer-101') === '/lesson.html?id=prayer-101' &&
     window.PDApp.resolveNativePath('/share?title=hi') === '/share-intake.html?title=hi' &&
     window.PDApp.resolveNativePath('/api/verify?id=PD-1') === '/api/verify?id=PD-1');
+  // Older Android builds rewrote clean /team/<slug> links to /team/<slug>.html,
+  // which hit the Capacitor server with no file at that path (ERR_HTTP_RESPONSE_CODE_FAILURE).
+  t('PDApp.resolveNativePath repairs mangled legacy /team/*.html addresses',
+    window.PDApp.resolveNativePath('/team/sabelo-simelane.html') === '/team-profile.html?slug=sabelo-simelane' &&
+    window.PDApp.resolveNativePath('/pastors/mark-banda.html') === '/team-profile.html?slug=mark-banda' &&
+    window.PDApp.resolveNativePath('/team/sabelo-simelane') === '/team-profile.html?slug=sabelo-simelane');
+  t('MainActivity routes /team/<slug> App Links to the profile shell with the .html suffix stripped',
+    mainActivity.includes('"/team/"') &&
+    mainActivity.includes('/team-profile.html') &&
+    mainActivity.includes('\\.html$'));
   t('PDApp forwards relative /api/* fetches and rewrites drawer links in Capacitor native mode',
     read('assets/pd-app.js').includes('installNativeFetchBridge') &&
     read('assets/pd-app.js').includes('syncNativeLinks') &&
