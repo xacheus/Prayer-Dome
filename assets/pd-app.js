@@ -1106,82 +1106,320 @@
   };
 
   /* -------------------------------------------------------------- location */
+  // Real location with a permission-first flow. The member always taps an
+  // Allow/refresh control before the device sensor is asked, so the prompt
+  // never ambushes a page load (browsers quietly suppress un-gestured
+  // prompts anyway) and the card never goes dead: when GPS is unavailable
+  // or declined we still show the approximate, IP-based area. Results are
+  // cached for 24h so repeat visits are instant.
+  var LOC_POP_KEY = 'pd_location_pop_dismissed';
+  var LOC_CACHE_KEY = 'pd_location';
+
   var location = {
     state: null,
-    init: function () {
+
+    /** Native geolocation through Capacitor, when a plugin is bundled in the
+        app. The stock build has none — the WebView path is used instead, and
+        Capacitor's WebChromeClient asks for the runtime permission the first
+        time the member taps Allow. */
+    nativeGeo: function () {
+      try {
+        var p = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation;
+        return p && typeof p.getCurrentPosition === 'function' ? p : null;
+      } catch (e) { return null; }
+    },
+
+    supported: function () {
+      return !!location.nativeGeo() || (typeof navigator !== 'undefined' && !!navigator.geolocation);
+    },
+
+    els: function () {
       var card = $('#pdLocationCard');
-      if (!card) return;
-      var nameEl = $('#pdLocationName', card);
-      var subEl = $('#pdLocationSub', card);
-      var textEl = nameEl || subEl;
+      return {
+        card: card,
+        nameEl: card ? $('#pdLocationName', card) : null,
+        subEl: card ? $('#pdLocationSub', card) : null,
+        allow: card ? $('#pdLocationAllow', card) : null
+      };
+    },
+
+    /** 'granted' | 'denied' | 'default' | 'unknown' — never throws. */
+    permissionState: function () {
+      var nativeGeo = location.nativeGeo();
+      if (nativeGeo && typeof nativeGeo.checkPermissions === 'function') {
+        return Promise.resolve().then(function () { return nativeGeo.checkPermissions(); })
+          .then(function (st) {
+            var s = st && (st.location || st.coarseLocation);
+            return s === 'granted' ? 'granted' : (s === 'denied' ? 'denied' : 'default');
+          }).catch(function () { return 'unknown'; });
+      }
+      if (typeof navigator === 'undefined' || !navigator.permissions || typeof navigator.permissions.query !== 'function') {
+        return Promise.resolve('unknown');
+      }
+      try {
+        return Promise.resolve(navigator.permissions.query({ name: 'geolocation' }))
+          .then(function (status) { return (status && status.state) || 'unknown'; })
+          .catch(function () { return 'unknown'; });
+      } catch (e) { return Promise.resolve('unknown'); }
+    },
+
+    popDismissed: function () {
+      try { return lsGet(LOC_POP_KEY, false) === true; } catch (e) { return false; }
+    },
+
+    init: function () {
+      var els = location.els();
+      if (!els.card) return;
+      var card = els.card;
+      var textEl = els.nameEl || els.subEl;
 
       // 1. Cached value first (instant render).
-      var cached = lsGet('pd_location', null);
+      var cached = lsGet(LOC_CACHE_KEY, null);
       if (cached && textEl) {
         textEl.textContent = plainTitle(cached.name); // older caches start with a flag emoji
-        if (subEl) subEl.textContent = cached.coords;
+        if (els.subEl) els.subEl.textContent = cached.coords;
         card.classList.add('pd-loc-found');
       }
 
-      // 2. Ask the browser for a precise fix.
-      var done = false;
-      var finish = function (result) {
-        if (done) return; done = true;
-        location.state = result;
-        lsSet('pd_location', result);
-        if (textEl) {
-          textEl.textContent = result.name;
-          if (subEl) subEl.textContent = result.coords;
-        }
-        card.classList.add('pd-loc-found');
-        card.classList.remove('pd-loc-loading');
-        broadcast('location', result);
-      };
+      // 2. Wire the controls. Every path that reaches the device sensor
+      //    runs from a tap, so the OS prompt is always the member's choice.
+      var retry = $('#pdLocationRetry', card);
+      if (retry && !retry._pdBound) {
+        retry._pdBound = true;
+        retry.setAttribute('aria-label', 'Allow or refresh location');
+        retry.addEventListener('click', function () { location.requestPermission(); });
+      }
+      if (els.allow && !els.allow._pdBound) {
+        els.allow._pdBound = true;
+        els.allow.addEventListener('click', function () { location.requestPermission(); });
+      }
 
-      if (!navigator.geolocation) {
-        finish({ name: 'Location unavailable', coords: 'This device does not provide GPS location.' });
+      // 3. No sensor at all (old device, or a WebView without geolocation):
+      //    show the approximate, IP-based answer instead of a dead card.
+      if (!location.supported()) {
+        location.showApproximate('approximate area — this device has no GPS');
         return;
       }
-      card.classList.add('pd-loc-loading');
-      if (nameEl && subEl) { nameEl.textContent = i18n.t('location.detect'); subEl.textContent = '…'; }
-      navigator.geolocation.getCurrentPosition(function (pos) {
-        var lat = pos.coords.latitude, lng = pos.coords.longitude;
-        var fallbackName = lat.toFixed(3) + ', ' + lng.toFixed(3);
-        var base = { name: fallbackName, coords: lat.toFixed(3) + '°, ' + lng.toFixed(3) + '°', lat: lat, lng: lng };
-        // Reverse geocode (BigDataCloud — free, no key).
-        if (typeof fetch !== 'function') { finish(base); return; }
-        fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=en')
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            var city = d.city || d.locality || d.principalSubdivision || '';
-            var country = d.countryName || '';
-            base.name = [city, country].filter(Boolean).join(', ') || fallbackName;
-            finish(base);
-          })
-          .catch(function () { finish(base); });
-        // Enrich the sub-line with local time + ISP from the IP API.
-        geo.lookupIP().then(function (d) {
-          if (!d || !subEl) return;
-          var extra = [];
-          if (d.localTime) extra.push(d.localTime);
-          if (d.isp) extra.push(d.isp);
-          if (extra.length) subEl.textContent = base.coords + ' · ' + extra.join(' · ');
-        }).catch(function () { /* enrichment is optional */ });
-      }, function (error) {
-        var message = error && error.code === 1
-          ? 'Location permission was denied. Enable it in device settings and retry.'
-          : error && error.code === 3
-            ? 'GPS timed out. Move to an open area and retry.'
-            : 'Unable to read GPS location. Check device settings and retry.';
-        finish({ name: 'Location unavailable', coords: message });
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 
-      // Retry button.
-      var retry = $('#pdLocationRetry', card);
-      if (retry) retry.addEventListener('click', function () {
-        card.classList.add('pd-loc-loading');
-        done = false;
-        location.init();
+      // 4. Already-granted members get a silent refresh. Everyone else is
+      //    invited to tap Allow — and the branded sheet is offered once.
+      location.permissionState().then(function (state) {
+        if (state === 'granted') { location.detect(); return; }
+        if (state === 'denied') {
+          location.showApproximate('blocked — enable location in device settings for GPS accuracy');
+          return;
+        }
+        location.promptCard();
+        if (!location.popDismissed()) {
+          setTimeout(function () {
+            if (typeof document !== 'undefined' && !document.hidden && !location.popDismissed()) {
+              location.showAllowPop();
+            }
+          }, 7000);
+        }
+      });
+    },
+
+    /** The card's waiting state: permission has never been granted, so ask nicely. */
+    promptCard: function () {
+      var els = location.els();
+      if (!els.card) return;
+      var cached = lsGet(LOC_CACHE_KEY, null);
+      els.card.classList.remove('pd-loc-loading');
+      els.card.classList.add('pd-loc-prompt');
+      if (!cached) {
+        if (els.nameEl) els.nameEl.textContent = 'Allow location?';
+        if (els.subEl) els.subEl.textContent = 'Your city and local time — used on this device only.';
+      }
+      if (els.allow) els.allow.hidden = false;
+    },
+
+    /** Render the IP-based approximation (no permission needed) and say so. */
+    showApproximate: function (note) {
+      var els = location.els();
+      if (els.card) {
+        els.card.classList.remove('pd-loc-loading', 'pd-loc-prompt');
+        els.card.classList.add('pd-loc-found');
+        if (els.allow) els.allow.hidden = true;
+      }
+      location.ipFallback(function (info) {
+        if (!els.card) return;
+        if (els.nameEl && info && info.name) els.nameEl.textContent = plainTitle(info.name);
+        if (els.subEl) {
+          var line = (info && info.coords) || 'Approximate location';
+          els.subEl.textContent = note ? line + ' · ' + note : line;
+        }
+        location.state = info || null;
+        if (info) lsSet(LOC_CACHE_KEY, info);
+      });
+    },
+
+    /** Precise fix from the device sensor. Call only when permission is granted. */
+    detect: function () {
+      var els = location.els();
+      if (!els.card) return;
+      els.card.classList.add('pd-loc-loading');
+      els.card.classList.remove('pd-loc-prompt');
+      var nativeGeo = location.nativeGeo();
+      if (nativeGeo) {
+        Promise.resolve()
+          .then(function () { return nativeGeo.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); })
+          .then(function (res) {
+            var c = res && res.coords;
+            if (!c) { location.applyError({ code: 2 }); return; }
+            location.applyFix({ coords: { latitude: c.latitude, longitude: c.longitude } });
+          })
+          .catch(function () { location.applyError({ code: 2 }); });
+        return;
+      }
+      if (!navigator.geolocation) { location.applyError({ code: 2 }); return; }
+      if (els.nameEl && els.subEl) { els.nameEl.textContent = i18n.t('location.detect') || 'Detecting your location'; els.subEl.textContent = '…'; }
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        location.applyFix(pos);
+      }, function (error) {
+        location.applyError(error);
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    },
+
+    /** The one place a precise fix lands: reverse-geocoded, cached, broadcast. */
+    applyFix: function (pos) {
+      var els = location.els();
+      if (!els.card) return;
+      var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      var coords = lat.toFixed(3) + '°, ' + lng.toFixed(3) + '°';
+      var base = { name: lat.toFixed(3) + ', ' + lng.toFixed(3), coords: coords, lat: lat, lng: lng };
+      var finish = function (result) {
+        location.state = result;
+        lsSet(LOC_CACHE_KEY, result);
+        els.card.classList.add('pd-loc-found');
+        els.card.classList.remove('pd-loc-loading', 'pd-loc-prompt');
+        if (els.nameEl) els.nameEl.textContent = plainTitle(result.name);
+        if (els.subEl) els.subEl.textContent = result.coords;
+        if (els.allow) els.allow.hidden = true;
+        broadcast('location', result);
+      };
+      // Reverse geocode (BigDataCloud — free, no key).
+      if (typeof fetch !== 'function') { finish(base); return; }
+      fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=en')
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var city = d.city || d.locality || d.principalSubdivision || '';
+          var country = d.countryName || '';
+          base.name = [city, country].filter(Boolean).join(', ') || base.name;
+          finish(base);
+        })
+        .catch(function () { finish(base); });
+      // Enrich the sub-line with local time + ISP from the IP API.
+      geo.lookupIP().then(function (d) {
+        if (!d || !els.subEl) return;
+        var extra = [];
+        if (d.localTime) extra.push(d.localTime);
+        if (d.isp) extra.push(d.isp);
+        if (extra.length) els.subEl.textContent = base.coords + ' · ' + extra.join(' · ');
+      }).catch(function () { /* enrichment is optional */ });
+    },
+
+    applyError: function (error) {
+      var els = location.els();
+      if (!els.card) return;
+      var denied = error && error.code === 1;
+      if (denied) {
+        // A precise fix is off the table until the member re-enables it,
+        // but the card still answers approximately.
+        toast('Location permission was denied — showing your approximate area instead.', 'error');
+        location.showApproximate('approximate area — enable location in settings for GPS accuracy');
+        return;
+      }
+      var message = error && error.code === 3
+        ? 'GPS timed out. Move to an open area and retry.'
+        : 'Unable to read GPS location. Check device settings and retry.';
+      els.card.classList.remove('pd-loc-loading');
+      if (els.nameEl) els.nameEl.textContent = 'Location unavailable';
+      if (els.subEl) els.subEl.textContent = message;
+      if (els.allow) els.allow.hidden = false;
+    },
+
+    /**
+     * Ask the device for location. Must be called from a member's tap —
+     * that tap is what lets the browser/WebView display its own prompt.
+     * Resolves to 'granted' | 'denied' | 'unsupported' | 'error'.
+     */
+    requestPermission: function () {
+      var els = location.els();
+      var nativeGeo = location.nativeGeo();
+      if (nativeGeo && typeof nativeGeo.requestPermissions === 'function') {
+        return Promise.resolve().then(function () { return nativeGeo.requestPermissions(); })
+          .then(function (st) {
+            var s = st && (st.location || st.coarseLocation);
+            if (s === 'granted') { location.detect(); return 'granted'; }
+            location.showApproximate('approximate area — permission not granted');
+            return 'denied';
+          })
+          .catch(function () { location.applyError({ code: 2 }); return 'error'; });
+      }
+      if (!navigator.geolocation) {
+        location.showApproximate('approximate area — this device has no GPS');
+        return Promise.resolve('unsupported');
+      }
+      if (els && els.card) els.card.classList.add('pd-loc-loading');
+      return new Promise(function (resolve) {
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          location.applyFix(pos);
+          resolve('granted');
+        }, function (error) {
+          location.applyError(error);
+          resolve(error && error.code === 1 ? 'denied' : 'error');
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      });
+    },
+
+    /**
+     * Our own "Allow Location" sheet — the same professional pattern as the
+     * notification ask. The browser always adds its own origin line to the
+     * system prompt, so we ask first, in Prayer Dome's own voice, and the
+     * actual sensor request only fires after the member's tap.
+     */
+    showAllowPop: function () {
+      if (typeof document === 'undefined' || document.getElementById('pdLocationPop')) return;
+      var overlay = document.createElement('div');
+      overlay.id = 'pdLocationPop';
+      overlay.className = 'pd-notif-pop-overlay pd-location-pop-overlay';
+      overlay.innerHTML =
+        '<div class="pd-notif-pop" role="dialog" aria-modal="true" aria-labelledby="pdLocationPopTitle">' +
+          '<div class="pd-notif-pop-icon"><i class="pd-i pd-i-locate-fixed" aria-hidden="true"></i></div>' +
+          '<h3 id="pdLocationPopTitle">Allow Location</h3>' +
+          '<p>Prayer Dome uses your location to show your city, local time and prayer times near you. It stays on this device — it is never shared or posted.</p>' +
+          '<div class="pd-notif-pop-actions">' +
+            '<button class="pd-notif-pop-btn pd-notif-pop-btn--ghost" data-action="dismiss">Not now</button>' +
+            '<button class="pd-notif-pop-btn pd-notif-pop-btn--primary" data-action="enable"><i class="pd-i pd-i-locate-fixed" aria-hidden="true"></i> Allow</button>' +
+          '</div>' +
+          '<small class="pd-notif-pop-hint">Prayer Dome · A House of Prayer for All Nations</small>' +
+        '</div>';
+      document.body.appendChild(overlay);
+      try {
+        requestAnimationFrame(function () { overlay.classList.add('pd-notif-pop-open'); });
+      } catch (e) { overlay.classList.add('pd-notif-pop-open'); }
+      var closePop = function () {
+        overlay.classList.remove('pd-notif-pop-open');
+        setTimeout(function () { overlay.remove(); }, 250);
+      };
+      var remember = function () {
+        try { lsSet(LOC_POP_KEY, true); } catch (e) {}
+      };
+      overlay.addEventListener('click', function (e) {
+        var actionEl = e.target && e.target.closest && e.target.closest('[data-action]');
+        var action = actionEl ? actionEl.getAttribute('data-action') : (e.target === overlay ? 'dismiss' : null);
+        if (!action) return;
+        if (action === 'enable') {
+          location.requestPermission().then(function (perm) {
+            if (perm === 'granted') toast('Location is on — you are right where God needs you.', 'success');
+            else if (perm === 'denied') toast('Location is blocked. You can allow it in device settings.', 'error');
+          });
+          closePop();
+        } else {
+          remember();
+          closePop();
+        }
       });
     },
     ipFallback: function (finish) {
@@ -1581,6 +1819,10 @@
           if (msg.type === 'pd-push-received' && msg.notification) {
             notifications.push(msg.notification, { silent: true, localOnly: true });
           }
+          // The browser rotated the push subscription on its own. Subscribe
+          // again with the same VAPID key so this device is not silently
+          // dropped from background pushes.
+          if (msg.type === 'pd-push-subscription-changed') notifications.registerDevice();
         });
       }
       // If a token was issued before sign-in, upload it as soon as we know who

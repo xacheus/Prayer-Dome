@@ -346,9 +346,10 @@
       fallbackMap(state.branches[0]);
     }
 
-    // Ask the browser for real GPS on arrival. The prompt is the browser's
-    // own; the visitor can refuse and still use every branch card.
-    var auto = !options || options.autoLocate !== false;
+    // Permission is asked from a tap — never on arrival. The idle state
+    // below is the ask; a visitor who declines can still use every branch
+    // card. Call init({ autoLocate: true }) to restore the old on-load ask.
+    var auto = options && options.autoLocate === true;
     if (auto) {
       var start = function () { requestLocation(); };
       if (document.readyState === 'complete') global.setTimeout(start, 500);
