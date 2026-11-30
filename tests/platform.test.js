@@ -160,6 +160,9 @@ t('foreground pushes land in the in-app centre without an unused local plugin',
   app.includes('notifications.push(item, { localOnly: true, silent: true })'));
 t('notification taps route to the page they belong to',
   app.includes('pushNotificationActionPerformed'));
+t('native push registration skips FirebaseMessaging when google-services.json is absent',
+  read('android/app/src/main/java/net/prayerdome/app/VerseWidgetPlugin.java').includes('fcmConfigured') &&
+  app.includes('st.fcmConfigured === true'));
 const pushFn = read('functions/index.js');
 t('background pushes use the same versioned channels as the app',
   pushFn.includes('ANDROID_CHANNELS') && pushFn.includes('prayer_dome_general_v2') &&
