@@ -429,7 +429,40 @@ function playlistPayload() {
   };
 }
 
+function allowedOrigin(origin) {
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    const host = (parsed.hostname || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') return true;
+    return host === 'prayerdome.net' || host.endsWith('.prayerdome.net') ||
+      host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
+      host.endsWith('.web.app') || host.endsWith('.firebaseapp.com');
+  } catch (_e) {
+    return false;
+  }
+}
+
+function applyCors(req, res) {
+  if (!req || !res || !res.setHeader) return false;
+  const origin = req.headers && req.headers.origin;
+  if (origin && allowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-r2-key, x-r2-content-type');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (String(req.method || '').toUpperCase() === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 async function handler(req, res) {
+  if (applyCors(req, res)) return;
   const method = (req && req.method) || 'GET';
   const query = queryOf(req);
   const op = String(query.op || '');

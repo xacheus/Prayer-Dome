@@ -414,6 +414,29 @@ t('the retry button exists and is only shown while the check is unresolved',
   const assetLinksHeaders = (vercelConfig.headers || []).find((r) => r.source === '/.well-known/assetlinks.json');
   t('vercel.json revalidates assetlinks.json immediately without a stale 1h cache',
     !!assetLinksHeaders && assetLinksHeaders.headers.some((h) => h.key === 'Cache-Control' && /max-age=0/.test(h.value)));
+
+  // Capacitor clean-route and API bridge checks: Capacitor's WebViewLocalServer
+  // falls back to index.html for extensionless routes, so PDApp resolves clean
+  // routes to *.html and forwards /api/* from https://localhost to prayerdome.net.
+  t('PDApp.resolveNativePath maps clean routes and aliases to .html files for Capacitor',
+    window.PDApp.resolveNativePath('/bible') === '/bible.html' &&
+    window.PDApp.resolveNativePath('/prayer?tab=wall#top') === '/prayer.html?tab=wall#top' &&
+    window.PDApp.resolveNativePath('/academy') === '/lessons.html' &&
+    window.PDApp.resolveNativePath('/pastor') === '/pastor-portal.html' &&
+    window.PDApp.resolveNativePath('/pastors/mark-banda') === '/team.html?pastor=mark-banda' &&
+    window.PDApp.resolveNativePath('/lesson/prayer-101') === '/lesson.html?id=prayer-101' &&
+    window.PDApp.resolveNativePath('/share?title=hi') === '/share-intake.html?title=hi' &&
+    window.PDApp.resolveNativePath('/api/verify?id=PD-1') === '/api/verify?id=PD-1');
+  t('PDApp forwards relative /api/* fetches and rewrites drawer links in Capacitor native mode',
+    read('assets/pd-app.js').includes('installNativeFetchBridge') &&
+    read('assets/pd-app.js').includes('syncNativeLinks') &&
+    read('assets/pd-app.js').includes('https://www.prayerdome.net'));
+  t('MainActivity normalizes all clean App Link routes, not only /widgets',
+    mainActivity.includes('/pastor-portal.html') &&
+    mainActivity.includes('path = path + ".html"'));
+  t('api/system.js and api/radio.js allow CORS from Capacitor https://localhost',
+    read('api/system.js').includes('Access-Control-Allow-Origin') &&
+    read('api/radio.js').includes('Access-Control-Allow-Origin'));
   window.close();
 })()
   .catch((error) => { console.error('FAIL  install prompt behaviour:', error); process.exitCode = 1; })

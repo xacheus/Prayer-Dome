@@ -207,8 +207,41 @@ async function liveIce(req, res) {
   });
 }
 
+function allowedOrigin(origin) {
+  if (!origin) return false;
+  try {
+    var parsed = new URL(origin);
+    var host = (parsed.hostname || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') return true;
+    return host === 'prayerdome.net' || host.endsWith('.prayerdome.net') ||
+      host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
+      host.endsWith('.web.app') || host.endsWith('.firebaseapp.com');
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyCors(req, res) {
+  if (!req || !res || !res.setHeader) return false;
+  var origin = req.headers && req.headers.origin;
+  if (origin && allowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (String(req.method || '').toUpperCase() === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 module.exports = async function system(req, res) {
   try {
+    if (applyCors(req, res)) return;
     var op = operation(req);
     if (op === 'newsletter') return await brevo.newsletterHandler(req, res);
     if (op === 'live-ice') return await liveIce(req, res);

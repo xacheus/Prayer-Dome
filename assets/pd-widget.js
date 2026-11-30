@@ -371,9 +371,14 @@
     };
 
     function applyPendingRoute(route) {
-        if (route && typeof route === 'string' && route.indexOf('/') === 0 &&
-            global.location && global.location.pathname !== route) {
-            global.location.replace(route);
+        if (!route || typeof route !== 'string' || route.indexOf('/') !== 0) return;
+        var resolved = (global.PDApp && typeof global.PDApp.resolveNativePath === 'function')
+            ? global.PDApp.resolveNativePath(route)
+            : route.replace(/^(\/[a-z0-9-]+)(?=[?#]|$)/i, function (m) {
+                return m === '/index' ? '/index.html' : (m.indexOf('.') === -1 ? m + '.html' : m);
+            });
+        if (global.location && (global.location.pathname + (global.location.search || '') + (global.location.hash || '')) !== resolved) {
+            global.location.replace(resolved);
         }
     }
 
