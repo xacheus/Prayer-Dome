@@ -31,6 +31,7 @@ const PDTeamData = require('../assets/pd-team-data.js');
 // the top of this file, so the tracer bundles both assets automatically.
 
 const SITE_ORIGIN = 'https://prayerdome.net';
+const SLUGSAFE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
 const PROJECT_ID = 'prayer-dome';
 const API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyCxvql0r_aeerphxTA0UUedRppdBxGf7wo';
 const FIRESTORE_ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -122,17 +123,34 @@ function getBuiltInRoster() {
   return builtInRoster;
 }
 
-/** Slug from ?slug=… or from the rewritten /team/<slug> path. */
+/**
+ * Slug from ?slug=… or from the rewritten /team/<slug> path.
+ * A trailing ".html" is stripped: the Android shell used to rewrite clean
+ * /team/<slug> links to /team/<slug>.html, and those mangled addresses must
+ * canonicalise onto the clean URL, never 404.
+ */
 function requestSlug(req) {
+  const stripHtml = (value) => String(value || '').replace(/\.html$/i, '');
   const query = (req && req.query) || {};
-  let slug = String(query.slug || '').trim().toLowerCase();
+  let slug = stripHtml(String(query.slug || '').trim().toLowerCase());
   if (slug) return slug;
   const url = String((req && (req.originalUrl || req.url)) || '').split('?')[0];
   const match = /^\/team\/([^/?#]+)/i.exec(url);
   if (match) {
-    try { slug = decodeURIComponent(match[1]).trim().toLowerCase(); } catch (_e) { slug = String(match[1]).trim().toLowerCase(); }
+    try { slug = stripHtml(decodeURIComponent(match[1]).trim().toLowerCase()); } catch (_e) { slug = stripHtml(String(match[1]).trim().toLowerCase()); }
   }
   return slug;
+}
+
+/** True when the request address carried a ".html" suffix (mangled legacy link). */
+function wantsHtmlRedirect(req) {
+  const query = (req && req.query) || {};
+  const qSlug = String(query.slug || '').trim().toLowerCase();
+  if (qSlug) return /\.html$/i.test(qSlug);
+  const url = String((req && (req.originalUrl || req.url)) || '').split('?')[0];
+  const match = /^\/team\/([^/?#]+)/i.exec(url);
+  if (!match) return false;
+  try { return /\.html$/i.test(decodeURIComponent(match[1])); } catch (_e) { return /\.html$/i.test(match[1]); }
 }
 
 function send(res, status, html, headers) {
@@ -153,6 +171,15 @@ function send(res, status, html, headers) {
 async function handler(req, res) {
   const slug = requestSlug(req);
   const wanted = String(slug || '').toLowerCase();
+
+  // Mangled legacy address (…/team/<slug>.html) — canonicalise, don't render.
+  if (wantsHtmlRedirect(req) && wanted && SLUGSAFE.test(wanted)) {
+    const target = `${SITE_ORIGIN}/team/${encodeURIComponent(wanted)}`;
+    return send(res, 301, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Moved permanently</title><link rel="canonical" href="${target}"><meta http-equiv="refresh" content="0;url=${target}"></head><body><p>This profile lives at <a href="${target}">${target}</a></p></body></html>`, {
+      Location: target,
+      'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
+    });
+  }
 
   // Live data first; offline built-in roster when Firestore is unavailable.
   let members = await getLiveRoster();
@@ -188,4 +215,4 @@ async function handler(req, res) {
 
 module.exports = handler;
 module.exports.handler = handler;
-module.exports._internals = { requestSlug, parseFirestoreDocument, getBuiltInRoster, getLiveRoster };
+module.exports._internals = { requestSlug, wantsHtmlRedirect, parseFirestoreDocument, getBuiltInRoster, getLiveRoster };

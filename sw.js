@@ -106,7 +106,10 @@ try {
 // published member (server-rendered metadata on Vercel, static fallback
 // elsewhere). The fallback shell and its renderer are precached so the page
 // works offline after the first visit.
-const CACHE_NAME = 'prayer-dome-v62';
+// v63 — the /team/<slug>.html mangling from older Android builds is repaired
+// everywhere (in-app resolver, App Link handling, the static fallback shell,
+// the server renderer and a per-member static shell in the Android bundle).
+const CACHE_NAME = 'prayer-dome-v63';
 
 // Shell assets worth having available offline.
 const PRECACHE = [

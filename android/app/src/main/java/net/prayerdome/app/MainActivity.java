@@ -100,7 +100,18 @@ public class MainActivity extends BridgeActivity {
             else if ("/sermon".equals(lower) || "/sermons-center".equals(lower)) path = "/sermons.html";
             else if ("/bible-translation".equals(lower)) path = "/translate.html";
             else if ("/share".equals(lower)) path = "/share-intake.html";
-            else if (lower.startsWith("/pastors/")) {
+            else if (lower.startsWith("/team/")) {
+                // Individual public team profile. Clean /team/<slug> links used
+                // to fall through to the extensionless ".html" branch and
+                // dead-end; strip a stray .html and open the profile shell.
+                String slug = path.substring("/team/".length()).replaceAll("(?i)\\.html$", "");
+                try { slug = Uri.decode(slug); } catch (IllegalArgumentException ignored) { }
+                path = "/team-profile.html";
+                if (!slug.isEmpty()) {
+                    String q = data.getEncodedQuery();
+                    path = path + "?slug=" + Uri.encode(slug) + (q != null && !q.isEmpty() ? "&" + q : "");
+                }
+            } else if (lower.startsWith("/pastors/")) {
                 String slug = path.substring("/pastors/".length());
                 path = "/team.html";
                 if (!slug.isEmpty()) {

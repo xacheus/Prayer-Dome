@@ -53,11 +53,29 @@
 
         function slugFromLocation() {
             try {
+                // Legacy app/bundled builds rewrote clean /team/<slug> links to
+                // /team/<slug>.html — accept both, canonicalise to the clean URL.
+                var stripHtml = function (v) { return String(v || '').replace(/\.html$/i, ''); };
                 var m = /^\/team\/([^/?#]+)/i.exec(window.location.pathname || '');
-                if (m && m[1]) return decodeURIComponent(m[1]).trim().toLowerCase();
+                if (m && m[1]) return stripHtml(decodeURIComponent(m[1])).trim().toLowerCase();
                 var params = new URLSearchParams(window.location.search || '');
-                return String(params.get('slug') || '').trim().toLowerCase();
+                return stripHtml(String(params.get('slug') || '')).trim().toLowerCase();
             } catch (_e) { return ''; }
+        }
+
+        function canonicaliseUrl(slug) {
+            try {
+                if (!slug) return;
+                // Only tidy addresses that live under /team/ (a real host, a
+                // deep link, a legacy …/team/<slug>.html hit). A plain shell
+                // load at /team-profile.html?slug=… — what the native app
+                // requests — keeps its own address.
+                if (!/^\/team\//i.test(window.location.pathname || '')) return;
+                var target = '/team/' + encodeURIComponent(slug);
+                if (window.location.pathname !== target && window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', target);
+                }
+            } catch (_e) { /* cosmetic only */ }
         }
 
         function parseValue(v) {
@@ -147,6 +165,7 @@
             document.head.appendChild(style);
 
             var slug = slugFromLocation();
+            canonicaliseUrl(slug);
             var members = null;
             try { members = await liveRoster(); } catch (_e) { members = null; }
             // Built-in roster only when the query itself fails — never when it
