@@ -919,6 +919,28 @@
 
     function shareWallpaper() {
         withWallpaperBlob(function (blob) {
+            // Packaged Android app: no Web Share API in the WebView — hand the
+            // PNG to the native share sheet (PdTools.shareFile) instead.
+            var nativeTools = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PdTools;
+            if (nativeTools && nativeTools.shareFile) {
+                var reader = new FileReader();
+                reader.onload = function () {
+                    Promise.resolve(nativeTools.shareFile({
+                        dataUrl: reader.result,
+                        name: wallpaperFileName(),
+                        mime: 'image/png'
+                    })).then(function () {
+                        setWallStatus('Shared.');
+                    }).catch(function () {
+                        setWallStatus('Sharing is not available here — use Download wallpaper instead.');
+                    });
+                };
+                reader.onerror = function () {
+                    setWallStatus('Sharing is not available here — use Download wallpaper instead.');
+                };
+                reader.readAsDataURL(blob);
+                return;
+            }
             var file = new File([blob], wallpaperFileName(), { type: 'image/png' });
             if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
                 navigator.share({

@@ -653,7 +653,7 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getFirestore, collection, addDoc, doc, updateDoc, deleteDoc, query, orderBy, onSnapshot, serverTimestamp, increment, arrayUnion, arrayRemove, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyCxvql0r_aeerphxTA0UUedRppdBxGf7wo",
@@ -735,11 +735,33 @@
 
     window.googleSignIn = async () => {
         try {
+            const isNative = !!(window.PDApp && window.PDApp.pwa &&
+                typeof window.PDApp.pwa.isNativeApp === 'function' && window.PDApp.pwa.isNativeApp());
+            if (isNative) {
+                // Packaged Android app has no popup windows: continue the
+                // Google flow as a redirect (allowed hosts live in
+                // capacitor.config.json) and finish it after the reload.
+                await signInWithRedirect(auth, new GoogleAuthProvider());
+                return;
+            }
             await signInWithPopup(auth, new GoogleAuthProvider());
             closeModal('loginModal');
             showToast('Signed In!', 'success');
         } catch(err) { showToast(err.message, 'error'); }
     };
+
+    // Complete a redirect-based Google sign-in after the page reloads.
+    // Resolves null when no redirect is pending (every normal page load).
+    getRedirectResult(auth).then((res) => {
+        if (res && res.user) {
+            closeModal('loginModal');
+            showToast('Signed In!', 'success');
+        }
+    }).catch((error) => {
+        const code = error && error.code ? String(error.code) : '';
+        if (/cancelled|popup-closed|user-cancelled|no-auth-event/i.test(code)) return;
+        showToast((error && error.message) || 'Google sign-in could not be completed.', 'error');
+    });
 
     // Load Prayers
     function loadPrayers() {

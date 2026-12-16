@@ -1935,7 +1935,7 @@
 
     <script type="module" onerror="if (window.pdMarkAuthUnavailable) window.pdMarkAuthUnavailable('The sign-in service could not be reached from this device.');">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, deleteUser, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, sendPasswordResetEmail, deleteUser, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, getDocs, increment, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 
@@ -1959,6 +1959,33 @@
         const googleProvider = new GoogleAuthProvider();
         const sendRegistrationCodeCall = httpsCallable(cloudFunctions, 'sendRegistrationVerificationCode');
         const verifyRegistrationCodeCall = httpsCallable(cloudFunctions, 'verifyRegistrationCode');
+
+        /* True inside the packaged Android app: Android WebView cannot open
+           popup windows, so Google sign-in runs as a full-page redirect
+           through the two hosts capacitor.config.json allows inside the app
+           (accounts.google.com → prayer-dome.firebaseapp.com handler → back
+           to this page). The website keeps the popup flow unchanged. */
+        const isNativeApp = () =>
+            !!(window.PDApp && window.PDApp.pwa && typeof window.PDApp.pwa.isNativeApp === 'function' &&
+                window.PDApp.pwa.isNativeApp());
+
+        /* Finish a redirect-based Google sign-in after the page reloads.
+           With no pending redirect this resolves null and does nothing, so it
+           is safe on every load, on the website too. */
+        getRedirectResult(auth).then(async (res) => {
+            if (!res || !res.user) return;
+            await ensureUserProfile(res.user);
+            notifyNewLogin();
+            if (typeof hideLoading === 'function') hideLoading();
+            showToast('Signed in with Google!', 'success');
+            if (typeof pdConfetti === 'function') pdConfetti({ particleCount: 100, spread: 70 });
+        }).catch((error) => {
+            const code = error && error.code ? String(error.code) : '';
+            if (/cancelled|popup-closed|user-cancelled|no-auth-event/i.test(code)) return;
+            console.error('Google redirect sign-in error:', error);
+            if (typeof hideLoading === 'function') hideLoading();
+            showToast(authMessage(error, 'Google sign-in could not be completed.'), 'error');
+        });
 
         function formatVerifyErrorMessage(error, fallbackMsg) {
             const raw = error && error.message ? String(error.message).trim() : '';
@@ -2448,6 +2475,15 @@
         window.__pdHandleGoogle = async () => {
             showLoading();
             try {
+                if (isNativeApp()) {
+                    // Packaged Android app: no popup windows exist in a
+                    // WebView, so signInWithPopup would dead-end. Redirect
+                    // sign-in runs the same Google flow inside the app; the
+                    // getRedirectResult() handler above completes it after
+                    // this page reloads.
+                    await signInWithRedirect(auth, googleProvider);
+                    return;
+                }
                 const res = await signInWithPopup(auth, googleProvider);
                 await ensureUserProfile(res.user);
                 notifyNewLogin();

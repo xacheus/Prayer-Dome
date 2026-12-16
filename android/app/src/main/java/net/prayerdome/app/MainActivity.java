@@ -29,6 +29,11 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         normalizeAppLinkIntent(getIntent());
         registerPlugin(VerseWidgetPlugin.class);
+        // PdTools: Downloads saves, document viewer, Android print framework,
+        // native preview dialog and the device share sheet. Without it the
+        // WebView cannot save blob downloads, print, or open PDFs — features
+        // that work on the website but silently do nothing in the app.
+        registerPlugin(PdToolsPlugin.class);
         super.onCreate(savedInstanceState);
         applyStandaloneSystemBars();
     }
