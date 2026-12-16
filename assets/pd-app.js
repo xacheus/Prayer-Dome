@@ -3315,6 +3315,14 @@
       opts = opts || {};
       var link = opts.url || share.url(opts.type, opts.id);
       var body = share.text(opts);
+      // Packaged Android app: the WebView never exposes navigator.share, so
+      // the device share sheet is opened natively instead of silently
+      // degrading to a clipboard copy.
+      var tools = pwa.nativeTools();
+      if (tools && tools.shareText) {
+        return Promise.resolve(tools.shareText({ title: opts.title || 'Prayer Dome', text: body, url: link }))
+          .catch(function () { return share.copy(link); });
+      }
       if (navigator.share) {
         return navigator.share({ title: opts.title || 'Prayer Dome', text: body, url: link })
           .catch(function () { /* the member dismissed the sheet */ });
@@ -4077,6 +4085,281 @@
         return origFetch(input, init);
       };
     },
+
+    /* ------------------------------------------------- native tool bridge
+     * Android WebView cannot do four things the website takes for granted:
+     * save blob downloads, open popup windows, print, or share through the
+     * system sheet. PdTools (registered by MainActivity) does them natively;
+     * the glue below routes the existing page code into it without changing
+     * any website behaviour.
+     * ==================================================================== */
+
+    /** The PdTools plugin bundled in the Android shell (null on the web). */
+    nativeTools: function () {
+      try {
+        var cap = window.Capacitor;
+        return (cap && cap.Plugins && cap.Plugins.PdTools) || null;
+      } catch (e) { return null; }
+    },
+
+    /** File types the WebView itself cannot render. */
+    isNativeFilePath: function (pathname) {
+      return /\.(pdf|zip|docx?|xlsx?|pptx?|epub)$/i.test(pathname || '');
+    },
+
+    /**
+     * Save an <a download> target exactly where a browser would: blob/data
+     * URLs are read here and written into the device Downloads folder by the
+     * plugin; absolute http(s) links are handed to DownloadManager (no
+     * storage permission needed). Every "Download" button in the app —
+     * certificates, CSV/JSON exports, wallpapers, card images, audio — comes
+     * through this one path.
+     */
+    saveNativeDownload: function (el) {
+      var tools = pwa.nativeTools();
+      if (!tools || !el || !el.getAttribute) return;
+      var href = el.getAttribute('href') || '';
+      var name = String(el.getAttribute('download') || '').trim();
+      if (!href) {
+        toast('This download has no file attached. Please try again.', 'error');
+        return;
+      }
+      var saved = function () { toast('Saved to your Downloads folder.', 'success'); };
+      var failed = function (err) {
+        var msg = (err && err.message) || '';
+        if (/permission|storage-permission/i.test(msg)) {
+          toast('Storage permission is needed to save this file. Allow it and try again.', 'error');
+        } else {
+          toast('The file could not be saved. Please try again.', 'error');
+        }
+      };
+      var writeToDevice = function (dataUrl, mime) {
+        Promise.resolve(tools.saveDownload({ dataUrl: dataUrl, name: name, mime: mime || '' }))
+          .then(saved).catch(failed);
+      };
+      try {
+        var parsed = new URL(href, window.location.href);
+        var host = (parsed.hostname || '').toLowerCase();
+        var isRemote = /^https?:$/i.test(parsed.protocol) && !!host &&
+          host !== (window.location.hostname || '').toLowerCase();
+        if (isRemote) {
+          if (!name) name = decodeURIComponent((parsed.pathname || '/').split('/').pop() || '') || 'download';
+          Promise.resolve(tools.downloadUrl({ url: parsed.href, name: name }))
+            .then(function () { toast('Download started — check your Downloads folder.', 'success'); })
+            .catch(failed);
+          return;
+        }
+        if (!name) name = decodeURIComponent((parsed.pathname || '/').split('/').pop() || '') || 'download';
+      } catch (e) { /* unparsable href — still try to fetch it below */ }
+      fetch(href).then(function (res) {
+        if (!res.ok) throw new Error('status ' + res.status);
+        return res.blob();
+      }).then(function (blob) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve({ dataUrl: reader.result, mime: blob.type || '' }); };
+          reader.onerror = function () { reject(new Error('read failed')); };
+          reader.readAsDataURL(blob);
+        });
+      }).then(function (file) { writeToDevice(file.dataUrl, file.mime); })
+        .catch(function () {
+          // Last resort for a remote file the WebView could not read: let the
+          // system downloader fetch it straight from the site.
+          if (/^https?:/i.test(href)) {
+            Promise.resolve(tools.downloadUrl({ url: href, name: name || 'download' }))
+              .then(function () { toast('Download started — check your Downloads folder.', 'success'); })
+              .catch(failed);
+          } else {
+            failed();
+          }
+        });
+    },
+
+    /** Open a document the WebView cannot render (PDF, zip, Office). */
+    openNativeFile: function (pathOrUrl) {
+      var tools = pwa.nativeTools();
+      if (!tools) return false;
+      Promise.resolve(tools.openFile({ url: pathOrUrl }))
+        .catch(function () { toast('No app on this device can open this file type.', 'error'); });
+      return true;
+    },
+
+    /**
+     * Replace window.open in the packaged app:
+     *   - '' / about:blank → a printable proxy window whose document is shown
+     *     in the native preview dialog (certificates, receipts, membership
+     *     cards) and whose print() goes through Android's print framework;
+     *   - internal Prayer Dome links → resolved to the local page in this
+     *     WebView (the website would open a new tab);
+     *   - file links → the native viewer;
+     *   - anything else → the WebView default, which opens the system browser
+     *     (external share links, calendars, media).
+     */
+    installNativeWindowOpen: function () {
+      if (!pwa.isNativeApp() || typeof window === 'undefined' || !window.open || window.__pdNativeOpenBound) return;
+      window.__pdNativeOpenBound = true;
+      var originalOpen = window.open;
+      window.open = function (first) {
+        try {
+          if (typeof first === 'string' && (first === '' || first === 'about:blank')) {
+            return pwa.printableWindow();
+          }
+          if (typeof first === 'string' && first) {
+            var parsed = new URL(first, window.location.href);
+            var host = (parsed.hostname || '').toLowerCase();
+            var currentHost = (window.location && window.location.hostname || '').toLowerCase();
+            var isLocalRelative = first.charAt(0) === '/' && first.charAt(1) !== '/';
+            var isDotRelative = first.charAt(0) === '.';
+            var isSiteHost = host === currentHost || host === 'prayerdome.net' || host === 'www.prayerdome.net';
+            if (isLocalRelative || isDotRelative || isSiteHost) {
+              if (pwa.isNativeFilePath(parsed.pathname || '')) {
+                pwa.openNativeFile((parsed.pathname || '/') + (parsed.search || ''));
+                return null;
+              }
+              var target = pwa.resolveNativePath((parsed.pathname || '/') + (parsed.search || '') + (parsed.hash || ''));
+              window.location.assign(target || '/index.html');
+              return null;
+            }
+          }
+        } catch (e) { /* fall through to the WebView default */ }
+        return originalOpen.apply(window, arguments);
+      };
+    },
+
+    /**
+     * The stand-in for a popup window: collects document.write() output and
+     * shows it in PdTools' native preview dialog; print() prints that dialog.
+     * Page code that already does window.open('') + document.write + print
+     * (certificates, giving receipts, Document Studio, membership cards) runs
+     * unchanged.
+     */
+    printableWindow: function () {
+      var tools = pwa.nativeTools();
+      var buffer = '';
+      var shown = false;
+      var disposed = false;
+      var show = function () {
+        if (disposed || !buffer) return;
+        shown = true;
+        if (!tools) return;
+        Promise.resolve(tools.showHtml({ html: buffer, title: document.title || 'Prayer Dome' }))
+          .catch(function () { toast('The preview could not be opened.', 'error'); });
+      };
+      var doc = {
+        open: function () { buffer = ''; },
+        write: function () {
+          for (var i = 0; i < arguments.length; i += 1) {
+            buffer += String(arguments[i] == null ? '' : arguments[i]);
+          }
+        },
+        writeln: function () {
+          for (var i = 0; i < arguments.length; i += 1) {
+            buffer += String(arguments[i] == null ? '' : arguments[i]);
+          }
+          buffer += '\n';
+        },
+        close: function () { show(); },
+        get cookie() { return ''; },
+        set cookie(value) { /* popup cookies are not used by these flows */ }
+      };
+      return {
+        document: doc,
+        closed: false,
+        location: { href: '', assign: function () {}, replace: function () {} },
+        focus: function () {},
+        blur: function () {},
+        close: function () {
+          disposed = true;
+          if (tools && tools.closeDialog) {
+            Promise.resolve(tools.closeDialog()).catch(function () {});
+          }
+        },
+        print: function () {
+          if (disposed || !tools) return;
+          if (shown) {
+            Promise.resolve(tools.printDialog()).catch(function () {});
+          } else if (buffer) {
+            show();
+            setTimeout(function () {
+              Promise.resolve(tools.printDialog()).catch(function () {});
+            }, 700);
+          }
+        }
+      };
+    },
+
+    /** window.print() → Android's print framework (the WebView has none). */
+    installNativePrint: function () {
+      if (!pwa.isNativeApp() || typeof window === 'undefined' || window.__pdNativePrintBound) return;
+      window.__pdNativePrintBound = true;
+      var original = window.print;
+      window.print = function () {
+        var tools = pwa.nativeTools();
+        if (tools && tools.printCurrent) {
+          Promise.resolve(tools.printCurrent()).catch(function () {
+            try { if (typeof original === 'function') original.call(window); } catch (e) { /* no-op */ }
+          });
+          return;
+        }
+        if (typeof original === 'function') return original.apply(window, arguments);
+      };
+    },
+
+    /**
+     * Programmatic a.click() on download anchors (often never attached to the
+     * document) never reaches a document-level listener, so the anchor's own
+     * click() is patched as well. Trusted taps are caught by the click
+     * handler in init(); the two never overlap because the patch suppresses
+     * the real dispatch for download anchors.
+     */
+    installNativeDownloadInterceptor: function () {
+      if (!pwa.isNativeApp() || typeof window === 'undefined' || !window.HTMLAnchorElement) return;
+      var proto = window.HTMLAnchorElement.prototype;
+      if (proto.__pdNativeClick) return;
+      proto.__pdNativeClick = true;
+      var originalClick = proto.click;
+      proto.click = function () {
+        if (this && this.hasAttribute && this.hasAttribute('download')) {
+          pwa.saveNativeDownload(this);
+          return;
+        }
+        return originalClick.apply(this, arguments);
+      };
+    },
+
+    /**
+     * Route taps that arrive from outside the page (verse widget, App Links,
+     * notification preview) into this page. pushNotificationActionPerformed
+     * already routes FCM taps; this covers the VerseWidget/MainActivity
+     * pd_route channel on every page, not just the three that load
+     * pd-widget.js.
+     */
+    installNativeRouteBridge: function () {
+      if (!pwa.isNativeApp() || typeof window === 'undefined' || window.__pdNativeRouteBound) return;
+      window.__pdNativeRouteBound = true;
+      var widget = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VerseWidget;
+      if (!widget || !widget.addListener) return;
+      var applyRoute = function (raw) {
+        var route = raw && typeof raw === 'object' ? raw.route : raw;
+        if (!route || typeof route !== 'string' || route.charAt(0) !== '/') return;
+        var target = pwa.resolveNativePath(route);
+        if (!target) return;
+        var here = (window.location.pathname || '') + (window.location.search || '') + (window.location.hash || '');
+        if (target === here || window.__pdRouteNavigating) return;
+        window.__pdRouteNavigating = true;
+        setTimeout(function () { window.__pdRouteNavigating = false; }, 2000);
+        window.location.assign(target);
+      };
+      try {
+        widget.addListener('widgetRoute', function (data) { applyRoute(data && data.route); });
+      } catch (e) { /* older bridge */ }
+      try {
+        Promise.resolve(widget.pendingRoute())
+          .then(function (res) { applyRoute(res && res.route); })
+          .catch(function () {});
+      } catch (e) { /* ignore */ }
+    },
+
     init: function () {
       pwa.register();
       try {
@@ -4092,6 +4375,10 @@
       } catch (e) {}
       if (pwa.isNativeApp()) {
         pwa.installNativeFetchBridge();
+        pwa.installNativeWindowOpen();
+        pwa.installNativePrint();
+        pwa.installNativeDownloadInterceptor();
+        pwa.installNativeRouteBridge();
         pwa.syncNativeLinks(document);
         try {
           document.addEventListener('DOMContentLoaded', function () { pwa.syncNativeLinks(document); });
@@ -4102,7 +4389,16 @@
         document.__pdNativeLinkBound = true;
         document.addEventListener('click', function (event) {
           var target = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-          if (!target || event.defaultPrevented || target.hasAttribute('download')) return;
+          if (!target || event.defaultPrevented) return;
+          if (target.hasAttribute('download')) {
+            // Packaged app: WebView has no download manager for blob/data
+            // links, so the native tool takes over (website unchanged).
+            if (pwa.isNativeApp()) {
+              event.preventDefault();
+              pwa.saveNativeDownload(target);
+            }
+            return;
+          }
           if (target.getAttribute('data-pd-external') === '1') return;
           var href = target.getAttribute('href') || '';
           if (!href || /^(mailto:|tel:|sms:|javascript:|#)/i.test(href)) return;
@@ -4118,6 +4414,13 @@
               (pwa.isNativeApp() && (isRelative || isLocalDot || host === currentHost));
             if (!isSiteHost) return;
             if (/^\/api\//i.test(parsed.pathname || '')) return;
+            if (pwa.isNativeApp() && pwa.isNativeFilePath(parsed.pathname || '')) {
+              // WebView renders PDFs as a blank page: open the document in
+              // the system viewer (bundled copy first, live site as fallback).
+              event.preventDefault();
+              pwa.openNativeFile((parsed.pathname || '/') + (parsed.search || ''));
+              return;
+            }
             if (!pwa.isNativeApp() && /\.(pdf|png|jpe?g|webp|docx?|xlsx?|zip)$/i.test(parsed.pathname || '') && isBlank) return;
             event.preventDefault();
             var localTarget = (parsed.pathname || '/') + (parsed.search || '') + (parsed.hash || '');

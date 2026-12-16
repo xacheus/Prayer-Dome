@@ -89,7 +89,9 @@ const missingClasses = [];
 for (const match of javaAll.matchAll(/\bnew\s+([A-Z][\w$]*)\s*\(/g)) {
   const name = match[1];
   if (ourClasses[name]) continue;
-  if (/^(String|Bundle|JSONObject|JSONArray|ArrayList|ByteArrayOutputStream|Intent|PendingIntent|ComponentName|Calendar|RemoteViews|JSObject|JSArray|Object|Exception|RuntimeException)$/.test(name)) continue;
+  // JDK / Android / Capacitor types (never widget siblings). The PdTools
+  // plugin legitimately instantiates several of these.
+  if (/^(String|Bundle|JSONObject|JSONArray|ArrayList|ByteArrayOutputStream|StringBuilder|StringBuffer|Intent|PendingIntent|ComponentName|Calendar|RemoteViews|JSObject|JSArray|Object|Exception|RuntimeException|IllegalArgumentException|IllegalStateException|IOException|FileNotFoundException|File|FileOutputStream|FileInputStream|ContentValues|Dialog|FrameLayout|LinearLayout|WebView|WebViewClient|ImageButton|TextView|ImageView|Button)$/.test(name)) continue;
   missingClasses.push(name);
 }
 t('no widget class is used before it exists', missingClasses.length === 0, [...new Set(missingClasses)].join(', '));
@@ -214,8 +216,18 @@ t('the widget declares a resizable 4x2 card with a picker preview',
   widgetInfo.includes('android:targetCellWidth="4"') && widgetInfo.includes('android:targetCellHeight="2"') &&
   widgetInfo.includes('@layout/verse_widget_preview') && widgetInfo.includes('android:resizeMode="horizontal|vertical"'));
 
+// Both native plugins must be registered before super.onCreate() boots the
+// bridge; order between them does not matter.
+const mainSource = java['MainActivity.java'];
+const widgetRegistration = mainSource.indexOf('registerPlugin(VerseWidgetPlugin.class)');
+const bridgeStart = mainSource.indexOf('super.onCreate(savedInstanceState)');
 t('the Capacitor shell registers the widget plugin before the bridge starts',
-  /registerPlugin\(VerseWidgetPlugin\.class\);\s*\n\s*super\.onCreate\(savedInstanceState\)/.test(java['MainActivity.java']));
+  widgetRegistration !== -1 && bridgeStart !== -1 && widgetRegistration < bridgeStart);
+t('the Capacitor shell registers PdTools before the bridge starts too',
+  (() => {
+    const toolsRegistration = mainSource.indexOf('registerPlugin(PdToolsPlugin.class)');
+    return toolsRegistration !== -1 && toolsRegistration < bridgeStart;
+  })());
 t('the plugin exposes the studio API',
   ['getState', 'setPreferences', 'pinVerse', 'clearPin', 'refresh', 'requestPin', 'pendingRoute']
     .every((method) => new RegExp(`public void ${method}\\(PluginCall call\\)`).test(java['VerseWidgetPlugin.java'])) &&

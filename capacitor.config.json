@@ -7,10 +7,17 @@
     "allowNavigation": [
       "prayerdome.net",
       "www.prayerdome.net",
-      "*.prayerdome.net"
+      "*.prayerdome.net",
+      "accounts.google.com",
+      "prayer-dome.firebaseapp.com"
     ]
   },
   "android": {
     "backgroundColor": "#ffffff"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["alert", "badge", "sound"]
+    }
   }
 }
